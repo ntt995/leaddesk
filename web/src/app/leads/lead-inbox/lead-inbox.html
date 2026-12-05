@@ -1,0 +1,107 @@
+<main class="mx-auto max-w-[1240px] px-6 pt-8 pb-12">
+  <div class="mb-6 flex items-baseline gap-3">
+    <h1 class="text-xl font-semibold tracking-tight">Inbox</h1>
+    @if (inbox.hasValue() && rows().length > 0) {
+      <span class="text-muted tabular-nums"
+        >{{ rows().length }} {{ rows().length === 1 ? 'lead' : 'leads' }}</span
+      >
+    }
+  </div>
+
+  <section class="rounded-panel border border-line bg-surface shadow-xs">
+    @if (inbox.error()) {
+      <div role="alert" class="mx-auto max-w-md px-6 py-12 text-center" data-state="error">
+        <h2 class="mb-2 text-lg font-semibold">The inbox couldn't load</h2>
+        <p class="mb-6 text-muted">
+          Something went wrong while fetching leads. Nothing was lost; try again in a moment.
+        </p>
+        <button
+          type="button"
+          class="rounded-control bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover"
+          (click)="retry()"
+        >
+          Retry
+        </button>
+      </div>
+    } @else if (!inbox.hasValue()) {
+      <div role="status" aria-busy="true" class="px-4 py-6" data-state="loading">
+        <span class="sr-only">Loading leads…</span>
+        <div aria-hidden="true" class="flex flex-col gap-6">
+          @for (row of [1, 2, 3, 4]; track row) {
+            <div class="flex gap-8">
+              <span class="h-3 w-36 rounded-full bg-sunken"></span>
+              <span class="h-3 w-44 rounded-full bg-sunken"></span>
+              <span class="h-3 w-32 rounded-full bg-sunken"></span>
+              <span class="h-3 w-14 rounded-full bg-sunken"></span>
+              <span class="h-3 w-24 rounded-full bg-sunken"></span>
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (rows().length === 0) {
+      <div class="mx-auto max-w-md px-6 py-12 text-center" data-state="empty">
+        <h2 class="mb-2 text-lg font-semibold">No leads yet</h2>
+        <p class="text-muted">
+          New enquiries from the booking platform appear here as soon as they arrive.
+        </p>
+      </div>
+    } @else {
+      <div class="overflow-x-auto" role="region" aria-labelledby="inbox-caption" tabindex="0">
+        <table class="w-full border-collapse text-sm">
+          <caption id="inbox-caption" class="sr-only">
+            Leads, newest first
+          </caption>
+          <thead>
+            <tr
+              class="border-b border-line text-left text-xs font-semibold tracking-wide text-muted uppercase"
+            >
+              <th scope="col" class="px-4 py-3 whitespace-nowrap">Name</th>
+              <th scope="col" class="px-4 py-3 whitespace-nowrap">Contact</th>
+              <th scope="col" class="px-4 py-3 whitespace-nowrap">Service of interest</th>
+              <th scope="col" class="px-4 py-3 whitespace-nowrap">Status</th>
+              <th scope="col" class="px-4 py-3 whitespace-nowrap">Received</th>
+              <th scope="col" class="px-4 py-3 whitespace-nowrap">Last activity</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (lead of rows(); track lead.id) {
+              <tr class="border-b border-line align-top last:border-b-0 hover:bg-sunken">
+                <td class="p-4 font-semibold">{{ lead.fullName }}</td>
+                <td class="p-4 text-muted">
+                  <span class="block tabular-nums">{{ lead.phone }}</span>
+                  <span class="block">{{ lead.email }}</span>
+                </td>
+                <td class="p-4">{{ lead.serviceInterest }}</td>
+                <td class="p-4">
+                  <span
+                    class="inline-flex rounded-full px-2 text-xs leading-relaxed font-semibold {{
+                      statusBadge[lead.status]
+                    }}"
+                  >
+                    {{ lead.status }}
+                  </span>
+                </td>
+                <td class="p-4 whitespace-nowrap">
+                  <time class="block" [attr.datetime]="lead.receivedAt.iso">{{
+                    lead.receivedAt.relative
+                  }}</time>
+                  <span class="block text-xs text-faint tabular-nums">{{
+                    lead.receivedAt.exact
+                  }}</span>
+                </td>
+                <td class="p-4 whitespace-nowrap">
+                  @if (lead.lastActivityAt; as last) {
+                    <time class="block" [attr.datetime]="last.iso">{{ last.relative }}</time>
+                    <span class="block text-xs text-faint tabular-nums">{{ last.exact }}</span>
+                  } @else {
+                    <span class="text-faint">No activity yet</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</main>

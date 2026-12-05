@@ -1,6 +1,6 @@
 @LeadDesk.Api_HostAddress = http://localhost:5251
 
-GET {{LeadDesk.Api_HostAddress}}/weatherforecast/
+GET {{LeadDesk.Api_HostAddress}}/api/leads
 Accept: application/json
 
 ###
