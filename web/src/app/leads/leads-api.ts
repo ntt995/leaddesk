@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
-import { httpResource } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, httpResource } from '@angular/common/http';
+import { Observable } from 'rxjs';
 
 export type LeadStatus = 'New' | 'Contacted' | 'Qualified' | 'Booked' | 'Lost';
 
@@ -37,6 +38,12 @@ export interface LeadDetails {
 
 export type ActivityType = 'Call' | 'Email' | 'Message' | 'Meeting' | 'Note';
 
+/** Activity types in API order. */
+export const ACTIVITY_TYPES: readonly ActivityType[] = ['Call', 'Email', 'Message', 'Meeting', 'Note'];
+
+/** Mirrors the API's Activity.NoteMaxLength. */
+export const NOTE_MAX_LENGTH = 2000;
+
 /** Mirrors the API's ActivityLogEntry. */
 export interface ActivityLogEntry {
   id: string;
@@ -50,9 +57,19 @@ export interface ActivityLogResponse {
   items: ActivityLogEntry[];
 }
 
-/** Call these from an injection context (e.g. a component field). */
+/** Body of `POST /api/leads/{id}/activities`. */
+export interface LogActivityRequest {
+  type: ActivityType;
+  note: string;
+  /** ISO 8601 with an offset. */
+  occurredAt: string;
+}
+
+/** The resource methods must be called from an injection context (e.g. a component field). */
 @Injectable({ providedIn: 'root' })
 export class LeadsApi {
+  private readonly http = inject(HttpClient);
+
   /** All leads, newest first. */
   inbox() {
     return httpResource<InboxResponse>(() => '/api/leads');
@@ -67,6 +84,14 @@ export class LeadsApi {
   activities(id: () => string) {
     return httpResource<ActivityLogResponse>(
       () => `/api/leads/${encodeURIComponent(id())}/activities`,
+    );
+  }
+
+  /** Logs a follow-up; emits the stored entry once the server confirms it. */
+  logActivity(leadId: string, request: LogActivityRequest): Observable<ActivityLogEntry> {
+    return this.http.post<ActivityLogEntry>(
+      `/api/leads/${encodeURIComponent(leadId)}/activities`,
+      request,
     );
   }
 }

@@ -190,4 +190,97 @@ describe('LeadDetails', () => {
 
     expect(element.querySelector('h1')?.textContent).toContain('Grace Liu');
   });
+
+  describe('logging an activity', () => {
+    async function loaded(lead = leadDto(), items: ActivityLogEntry[] = []) {
+      const rendered = render();
+      detailsRequest().flush(lead);
+      activitiesRequest().flush({ items });
+      await settle(rendered.fixture);
+      return rendered;
+    }
+
+    /** Fills and submits the inline form, then confirms the save with `saved` as the server's 201 body. */
+    async function save(
+      fixture: ComponentFixture<LeadDetails>,
+      element: HTMLElement,
+      saved: ActivityLogEntry,
+    ) {
+      const note = element.querySelector<HTMLTextAreaElement>('#activity-note')!;
+      note.value = saved.note;
+      note.dispatchEvent(new Event('input'));
+      element.querySelector<HTMLButtonElement>('[data-form="activity"] button[type="submit"]')!.click();
+      await settle(fixture);
+      http
+        .expectOne({ method: 'POST', url: `/api/leads/${LEAD_ID}/activities` })
+        .flush(saved, { status: 201, statusText: 'Created' });
+      // Not whenStable(): a save that reloads the log leaves a request pending.
+      fixture.detectChanges();
+      TestBed.tick();
+    }
+
+    const notes = (element: HTMLElement) =>
+      Array.from(element.querySelectorAll('ol li p')).map((p) => p.textContent?.trim());
+    const lastActivity = (element: HTMLElement) =>
+      element.querySelector('[data-field="last-activity"] time')?.getAttribute('datetime');
+
+    it('shows the form once the details load', async () => {
+      const { element } = await loaded();
+      expect(element.querySelector('[data-form="activity"]')).not.toBeNull();
+    });
+
+    it('does not show the form when the lead does not exist', async () => {
+      const { fixture, element } = render();
+      detailsRequest().flush(null, { status: 404, statusText: 'Not Found' });
+      activitiesRequest().flush(null, { status: 404, statusText: 'Not Found' });
+      await settle(fixture);
+
+      expect(element.querySelector('[data-form="activity"]')).toBeNull();
+    });
+
+    it('inserts the confirmed entry in API order, marks it saved, and moves last activity forward', async () => {
+      const newest = entry({ note: 'Newest.', occurredAt: '2026-12-05T11:00:00+00:00' });
+      const oldest = entry({ note: 'Oldest.', occurredAt: '2026-12-05T08:00:00+00:00' });
+      const { fixture, element } = await loaded(
+        leadDto({ lastActivityAt: '2026-12-05T08:00:00+00:00' }),
+        [newest, oldest],
+      );
+
+      await save(fixture, element, entry({ note: 'Middle.', occurredAt: '2026-12-05T09:20:00+00:00' }));
+      await settle(fixture);
+
+      expect(notes(element)).toEqual(['Newest.', 'Middle.', 'Oldest.']);
+      const savedItems = element.querySelectorAll('ol li [data-saved]');
+      expect(savedItems).toHaveLength(1);
+      expect(savedItems[0].closest('li')?.querySelector('p')?.textContent).toContain('Middle.');
+      expect(lastActivity(element)).toBe('2026-12-05T09:20:00+00:00');
+    });
+
+    it('keeps last activity when the saved entry is older', async () => {
+      const { fixture, element } = await loaded(
+        leadDto({ lastActivityAt: '2026-12-05T11:00:00+00:00' }),
+      );
+
+      await save(fixture, element, entry({ note: 'Backdated.', occurredAt: '2026-12-01T09:00:00+00:00' }));
+      await settle(fixture);
+
+      expect(lastActivity(element)).toBe('2026-12-05T11:00:00+00:00');
+      expect(notes(element)).toEqual(['Backdated.']);
+    });
+
+    it('reloads the log when it had failed to load', async () => {
+      const { fixture, element } = render();
+      detailsRequest().flush(leadDto());
+      activitiesRequest().flush('boom', serverError);
+      await settle(fixture);
+
+      const saved = entry({ note: 'Called back.' });
+      await save(fixture, element, saved);
+      activitiesRequest().flush({ items: [saved] });
+      await settle(fixture);
+
+      expect(element.querySelector('[data-state="activities-error"]')).toBeNull();
+      expect(notes(element)).toEqual(['Called back.']);
+    });
+  });
 });

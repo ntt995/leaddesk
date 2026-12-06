@@ -12,6 +12,7 @@ public static class LeadEndpoints
         leads.MapGet("/", ListInboxAsync).WithName("ListLeads");
         leads.MapGet("/{id:guid}", GetLeadAsync).WithName("GetLead");
         leads.MapGet("/{id:guid}/activities", ListActivitiesAsync).WithName("ListLeadActivities");
+        leads.MapPost("/{id:guid}/activities", LogActivityAsync).WithName("LogLeadActivity").ProducesValidationProblem();
 
         return app;
     }
@@ -29,5 +30,13 @@ public static class LeadEndpoints
         Guid id, ILeadQueries queries, CancellationToken cancellationToken) =>
         await queries.ListActivitiesAsync(id, cancellationToken) is { } log
             ? TypedResults.Ok(log)
+            : TypedResults.NotFound();
+
+    // AddValidation rejects an invalid body with 400 problem details before this runs,
+    // so the null-forgiving reads below are safe.
+    private static async Task<Results<Created<ActivityLogEntry>, NotFound>> LogActivityAsync(
+        Guid id, LogActivityRequest request, ILeadCommands commands, CancellationToken cancellationToken) =>
+        await commands.LogActivityAsync(id, request.Type!.Value, request.Note!, request.OccurredAt!.Value, cancellationToken) is { } entry
+            ? TypedResults.Created((string?)null, entry)
             : TypedResults.NotFound();
 }

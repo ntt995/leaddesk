@@ -1,4 +1,4 @@
-import { exactDateTime, relativeTime } from './format-date';
+import { exactDateTime, relativeTime, toDateTimeLocal } from './format-date';
 
 describe('relativeTime', () => {
   const now = new Date('2026-12-05T10:00:00Z');
@@ -32,5 +32,17 @@ describe('exactDateTime', () => {
     expect(exactDateTime(new Date('2026-12-05T09:48:00Z'), 'en-GB', 'UTC')).toBe(
       '5 Dec 2026, 09:48',
     );
+  });
+});
+
+describe('toDateTimeLocal', () => {
+  it('formats local time with zero padding, to the minute', () => {
+    // Month is zero-based: 0 is January. Built from local parts, so read back in local time.
+    expect(toDateTimeLocal(new Date(2026, 0, 5, 7, 3, 59))).toBe('2026-01-05T07:03');
+  });
+
+  it('round-trips through the Date parser as the same local minute', () => {
+    const date = new Date(2026, 11, 31, 23, 45);
+    expect(new Date(toDateTimeLocal(date)).getTime()).toBe(date.getTime());
   });
 });

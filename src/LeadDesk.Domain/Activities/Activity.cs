@@ -3,6 +3,8 @@ namespace LeadDesk.Domain.Activities;
 /// <summary>A follow-up logged against a lead. Insert-only: there is no update or delete path.</summary>
 public class Activity
 {
+    public const int NoteMaxLength = 2000;
+
     public Guid Id { get; private set; }
     public Guid LeadId { get; private set; }
     public ActivityType Type { get; private set; }
@@ -14,14 +16,29 @@ public class Activity
     {
     }
 
-    public static Activity Record(Guid leadId, ActivityType type, string note, DateTimeOffset occurredAt, DateTimeOffset now) =>
-        new()
+    public static Activity Record(Guid leadId, ActivityType type, string note, DateTimeOffset occurredAt, DateTimeOffset now)
+    {
+        if (!Enum.IsDefined(type))
+        {
+            throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown activity type.");
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(note);
+        var trimmed = note.Trim();
+        if (trimmed.Length > NoteMaxLength)
+        {
+            throw new ArgumentException($"A note has at most {NoteMaxLength} characters.", nameof(note));
+        }
+
+        return new Activity
         {
             Id = Guid.CreateVersion7(),
             LeadId = leadId,
             Type = type,
-            Note = note,
-            OccurredAt = occurredAt,
+            Note = trimmed,
+            // Npgsql writes only offset-0 values to timestamptz.
+            OccurredAt = occurredAt.ToUniversalTime(),
             CreatedAt = now,
         };
+    }
 }

@@ -16,3 +16,15 @@ GET {{LeadDesk.Api_HostAddress}}/api/leads/{{leadId}}/activities
 Accept: application/json
 
 ###
+
+POST {{LeadDesk.Api_HostAddress}}/api/leads/{{leadId}}/activities
+Content-Type: application/json
+Accept: application/json
+
+{
+  "type": "Call",
+  "note": "Left a voicemail.",
+  "occurredAt": "2026-12-05T09:20:00Z"
+}
+
+###

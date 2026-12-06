@@ -3,6 +3,7 @@ using LeadDesk.Infrastructure.Leads;
 using LeadDesk.Infrastructure.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LeadDesk.Infrastructure;
 
@@ -27,6 +28,8 @@ public static class DependencyInjection
             }
         });
         services.AddScoped<ILeadQueries, LeadQueries>();
+        services.AddScoped<ILeadCommands, LeadCommands>();
+        services.TryAddSingleton(TimeProvider.System);
         return services;
     }
 

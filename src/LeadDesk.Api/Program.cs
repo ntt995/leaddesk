@@ -11,6 +11,11 @@ var databaseOptions = builder.Configuration.GetSection(DatabaseOptions.SectionNa
 
 builder.Services.AddInfrastructure(connectionString, databaseOptions);
 builder.Services.AddProblemDetails();
+// A request the server cannot read (malformed JSON, unknown enum name, body too large) keeps its own
+// 4xx status. In Development, Minimal APIs throw on these instead of writing the 400 themselves.
+builder.Services.AddExceptionHandler(options => options.StatusCodeSelector = exception =>
+    exception is BadHttpRequestException badRequest ? badRequest.StatusCode : StatusCodes.Status500InternalServerError);
+builder.Services.AddValidation();
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();

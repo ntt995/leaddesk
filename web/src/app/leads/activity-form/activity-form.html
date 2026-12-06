@@ -1,0 +1,98 @@
+<form
+  [formGroup]="form"
+  (ngSubmit)="submit()"
+  novalidate
+  [attr.aria-busy]="saving() ? 'true' : null"
+  class="mb-4 grid grid-cols-1 gap-x-4 gap-y-3 rounded-control bg-sunken p-4 sm:grid-cols-2"
+  data-form="activity"
+>
+  @if (failed()) {
+    <div
+      role="alert"
+      class="flex gap-3 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger sm:col-span-2"
+      data-state="save-failed"
+    >
+      <span aria-hidden="true" class="font-semibold">!</span>
+      <p>
+        <strong class="block">This activity wasn't saved.</strong>
+        Your note is still here. Check your connection and try again.
+      </p>
+    </div>
+  }
+
+  <div class="flex flex-col gap-1">
+    <label for="activity-type" class="text-xs font-semibold text-muted">Type</label>
+    <select
+      id="activity-type"
+      formControlName="type"
+      class="rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus-visible:border-accent focus-visible:outline-offset-0 disabled:opacity-60"
+    >
+      @for (type of types; track type) {
+        <option [value]="type">{{ type }}</option>
+      }
+    </select>
+  </div>
+
+  <div class="flex flex-col gap-1">
+    <label for="activity-occurred-at" class="text-xs font-semibold text-muted">Occurred at</label>
+    <input
+      #occurredAtInput
+      id="activity-occurred-at"
+      type="datetime-local"
+      formControlName="occurredAt"
+      [attr.aria-invalid]="showError('occurredAt') ? 'true' : null"
+      [attr.aria-describedby]="showError('occurredAt') ? 'activity-occurred-at-error' : null"
+      class="rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums focus-visible:border-accent focus-visible:outline-offset-0 disabled:opacity-60 aria-[invalid=true]:border-danger"
+    />
+    @if (showError('occurredAt')) {
+      <p id="activity-occurred-at-error" class="text-xs font-semibold text-danger">
+        Enter when it happened.
+      </p>
+    }
+  </div>
+
+  <div class="flex flex-col gap-1 sm:col-span-2">
+    <label for="activity-note" class="text-xs font-semibold text-muted">Note</label>
+    <textarea
+      #noteInput
+      id="activity-note"
+      formControlName="note"
+      rows="3"
+      [attr.maxlength]="noteMaxLength"
+      placeholder="What happened? e.g. Called, left a voicemail"
+      [attr.aria-invalid]="showError('note') ? 'true' : null"
+      [attr.aria-describedby]="showError('note') ? 'activity-note-error' : null"
+      class="min-h-18 resize-y rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus-visible:border-accent focus-visible:outline-offset-0 disabled:opacity-60 aria-[invalid=true]:border-danger"
+    ></textarea>
+    @if (showError('note')) {
+      <p id="activity-note-error" class="text-xs font-semibold text-danger">
+        @if (form.controls.note.hasError('maxlength')) {
+          Keep the note to {{ noteMaxLength }} characters.
+        } @else {
+          Enter a note.
+        }
+      </p>
+    }
+  </div>
+
+  <div class="flex items-center justify-end gap-3 sm:col-span-2">
+    <span role="status" class="text-sm text-muted" [class.sr-only]="!saving()">
+      {{ saving() ? 'Saving…' : justSaved() ? 'Activity saved' : '' }}
+    </span>
+    <!-- aria-disabled, not disabled: a disabled button drops keyboard focus mid-save. submit() ignores repeats. -->
+    <button
+      #submitButton
+      type="submit"
+      [attr.aria-disabled]="saving() ? 'true' : null"
+      class="inline-flex items-center gap-2 rounded-control bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+    >
+      @if (saving()) {
+        <span
+          aria-hidden="true"
+          class="size-3.5 animate-spin rounded-full border-2 border-accent-ink border-r-transparent"
+        ></span>
+      }
+      {{ failed() ? 'Try again' : 'Save activity' }}
+    </button>
+  </div>
+</form>

@@ -41,3 +41,12 @@ export function displayDate(iso: string, now: Date): DisplayDate {
   const date = new Date(iso);
   return { iso, relative: relativeTime(date, now), exact: exactDateTime(date) };
 }
+
+/** Local `YYYY-MM-DDTHH:mm`, the value format of `<input type="datetime-local">`. */
+export function toDateTimeLocal(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
+}
