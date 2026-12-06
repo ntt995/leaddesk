@@ -13,6 +13,8 @@ const savedEntry: ActivityLogEntry = {
   note: 'Sent the price guide.',
   occurredAt: '2026-12-05T09:20:00+00:00',
   authorName: 'Maya Chen',
+  fromStatus: null,
+  toStatus: null,
 };
 
 describe('ActivityForm', () => {

@@ -40,7 +40,8 @@ internal sealed class LeadQueries(LeadDeskDbContext db) : ILeadQueries
                 lead.Message,
                 lead.Status,
                 lead.ReceivedAt,
-                lead.LastActivityAt))
+                lead.LastActivityAt,
+                lead.Version))
             .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<ActivityLogResponse?> ListActivitiesAsync(Guid leadId, CancellationToken cancellationToken)
@@ -62,7 +63,9 @@ internal sealed class LeadQueries(LeadDeskDbContext db) : ILeadQueries
                 row.activity.Type,
                 row.activity.Note,
                 row.activity.OccurredAt,
-                row.DisplayName))
+                row.DisplayName,
+                row.activity.FromStatus,
+                row.activity.ToStatus))
             .ToListAsync(cancellationToken);
 
         return new ActivityLogResponse(items);

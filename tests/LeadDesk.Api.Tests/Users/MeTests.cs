@@ -86,8 +86,8 @@ public sealed class MeTests(LeadDeskApiFactory factory)
 
     public static TheoryData<string, string[]> PermissionsByUser => new()
     {
-        { "maya", ["activities:log", "leads:read"] },
-        { "leo", ["activities:log", "leads:read"] },
+        { "maya", ["activities:log", "leads:change-status", "leads:read"] },
+        { "leo", ["activities:log", "leads:change-status", "leads:read"] },
         { "olivia", ["leads:read"] },
         { "none", [] },
     };

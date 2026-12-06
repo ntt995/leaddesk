@@ -2,7 +2,7 @@ using LeadDesk.Domain.Leads;
 
 namespace LeadDesk.Application.Leads;
 
-/// <summary>Everything about one lead, for the details view.</summary>
+/// <summary>Everything about one lead, for the details view. <c>Version</c> changes on every write to the lead.</summary>
 public sealed record LeadDetails(
     Guid Id,
     string ExternalRef,
@@ -14,4 +14,5 @@ public sealed record LeadDetails(
     string? Message,
     LeadStatus Status,
     DateTimeOffset ReceivedAt,
-    DateTimeOffset? LastActivityAt);
+    DateTimeOffset? LastActivityAt,
+    uint Version);

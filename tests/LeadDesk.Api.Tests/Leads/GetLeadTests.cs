@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using LeadDesk.Domain.Leads;
 
@@ -24,7 +25,7 @@ public sealed class GetLeadTests(LeadDeskApiFactory factory)
         var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         Assert.Equal(
             ["email", "externalRef", "fullName", "id", "lastActivityAt", "message", "phone", "receivedAt",
-                "serviceInterest", "source", "status"],
+                "serviceInterest", "source", "status", "version"],
             body.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal(lead.Id.ToString(), body.GetProperty("id").GetString());
         Assert.Equal("ext-1", body.GetProperty("externalRef").GetString());
@@ -37,6 +38,24 @@ public sealed class GetLeadTests(LeadDeskApiFactory factory)
         Assert.Equal("New", body.GetProperty("status").GetString());
         Assert.Equal(Now.AddHours(-3), body.GetProperty("receivedAt").GetDateTimeOffset());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("lastActivityAt").ValueKind);
+        Assert.Equal(JsonValueKind.Number, body.GetProperty("version").ValueKind);
+    }
+
+    [Fact]
+    public async Task Returns_a_version_that_changes_after_a_write_to_the_lead()
+    {
+        var lead = Lead.Receive("ext-3", "booking", "Sam Ortiz", "+1 555 0180", "sam@example.com",
+            "Teeth whitening", null, Now, Now);
+        await factory.ResetAsync(lead);
+        using var client = factory.CreateClientAs();
+        var before = JsonDocument.Parse(await client.GetStringAsync($"/api/leads/{lead.Id}")).RootElement
+            .GetProperty("version").GetUInt32();
+
+        await client.PostAsJsonAsync($"/api/leads/{lead.Id}/activities", new { type = "Note", note = "Noted.", occurredAt = Now });
+
+        var after = JsonDocument.Parse(await client.GetStringAsync($"/api/leads/{lead.Id}")).RootElement
+            .GetProperty("version").GetUInt32();
+        Assert.NotEqual(before, after);
     }
 
     [Fact]

@@ -2,6 +2,7 @@ import { Component, computed, inject, input, linkedSignal } from '@angular/core'
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { ActivityForm } from '../activity-form/activity-form';
+import { StatusControl } from '../status-control/status-control';
 import { ActivityLogEntry, LeadsApi } from '../leads-api';
 import { LeadList } from '../lead-list/lead-list';
 import { STATUS_BADGE } from '../status-badge';
@@ -12,7 +13,7 @@ import { CurrentUserStore } from '../../auth/current-user';
 /** `/leads/:id`: the compact inbox beside one lead's details and activity log. */
 @Component({
   selector: 'app-lead-details',
-  imports: [RouterLink, LeadList, ActivityForm],
+  imports: [RouterLink, LeadList, ActivityForm, StatusControl],
   templateUrl: './lead-details.html',
 })
 export class LeadDetails {
@@ -32,6 +33,7 @@ export class LeadDetails {
   private readonly currentUser = inject(CurrentUserStore);
   /** The form is UX only; the API still answers 403 to anyone without the permission. */
   protected readonly canLog = computed(() => this.currentUser.can('activities:log'));
+  protected readonly canChangeStatus = computed(() => this.currentUser.can('leads:change-status'));
   protected readonly denied = computed(() => isForbidden(this.lead.error()));
 
   protected readonly notFound = computed(() => {
@@ -67,32 +69,19 @@ export class LeadDetails {
     this.activities.reload();
   }
 
-  /** Shows a confirmed entry without refetching: the log keeps API order, last activity only moves forward. */
+  /** A saved activity can change the status too, so the lead and its log come back from the API. */
   protected onActivitySaved(entry: ActivityLogEntry): void {
     this.lastSavedId.set(entry.id);
-
-    if (this.activities.hasValue()) {
-      this.activities.set({ items: withEntry(this.activities.value().items, entry) });
-    } else {
-      this.activities.reload();
-    }
-
-    if (this.lead.hasValue()) {
-      const lead = this.lead.value();
-      this.lead.set({ ...lead, lastActivityAt: later(lead.lastActivityAt, entry.occurredAt) });
-    }
+    this.reloadLead();
   }
-}
 
-/** Newest `occurredAt` first, then `id` descending: the API's order (UUIDv7 strings sort like the database). */
-function withEntry(items: ActivityLogEntry[], entry: ActivityLogEntry): ActivityLogEntry[] {
-  return [...items, entry].sort(
-    (a, b) =>
-      Date.parse(b.occurredAt) - Date.parse(a.occurredAt) ||
-      (b.id < a.id ? -1 : b.id > a.id ? 1 : 0),
-  );
-}
+  protected onStatusChanged(): void {
+    this.lastSavedId.set(null);
+    this.reloadLead();
+  }
 
-function later(current: string | null, candidate: string): string {
-  return current && Date.parse(current) >= Date.parse(candidate) ? current : candidate;
+  private reloadLead(): void {
+    this.lead.reload();
+    this.activities.reload();
+  }
 }

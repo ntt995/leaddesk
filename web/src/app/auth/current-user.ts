@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { httpResource } from '@angular/common/http';
 
 /** Mirrors the API's permission strings (`Permissions` in the Api project). */
-export type Permission = 'leads:read' | 'activities:log';
+export type Permission = 'leads:read' | 'activities:log' | 'leads:change-status';
 
 /** Mirrors the API's MeResponse (`GET /api/me`). */
 export interface CurrentUser {

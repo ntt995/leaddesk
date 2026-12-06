@@ -11,16 +11,17 @@ public static class Permissions
 {
     public const string LeadsRead = "leads:read";
     public const string ActivitiesLog = "activities:log";
+    public const string LeadsChangeStatus = "leads:change-status";
 
-    public static readonly IReadOnlyList<string> All = [LeadsRead, ActivitiesLog];
+    public static readonly IReadOnlyList<string> All = [LeadsRead, ActivitiesLog, LeadsChangeStatus];
 
     /// <summary>The claim the identity provider puts realm roles in.</summary>
     public const string RoleClaimType = "roles";
 
     private static readonly FrozenDictionary<string, string[]> ByRole = new Dictionary<string, string[]>
     {
-        ["salesperson"] = [LeadsRead, ActivitiesLog],
-        ["sales-manager"] = [LeadsRead, ActivitiesLog],
+        ["salesperson"] = [LeadsRead, ActivitiesLog, LeadsChangeStatus],
+        ["sales-manager"] = [LeadsRead, ActivitiesLog, LeadsChangeStatus],
         ["clinic-owner"] = [LeadsRead],
     }.ToFrozenDictionary(StringComparer.Ordinal);
 

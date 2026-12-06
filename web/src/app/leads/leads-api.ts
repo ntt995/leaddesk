@@ -4,6 +4,15 @@ import { Observable } from 'rxjs';
 
 export type LeadStatus = 'New' | 'Contacted' | 'Qualified' | 'Booked' | 'Lost';
 
+/** Lead statuses in API order. */
+export const LEAD_STATUSES: readonly LeadStatus[] = [
+  'New',
+  'Contacted',
+  'Qualified',
+  'Booked',
+  'Lost',
+];
+
 /** One inbox row; mirrors the API's InboxLead. */
 export interface InboxLead {
   id: string;
@@ -34,12 +43,23 @@ export interface LeadDetails {
   status: LeadStatus;
   receivedAt: string;
   lastActivityAt: string | null;
+  /** Changes on every write to the lead; a status change sends it back so a stale one gets 409. */
+  version: number;
 }
 
 export type ActivityType = 'Call' | 'Email' | 'Message' | 'Meeting' | 'Note';
 
-/** Activity types in API order. */
-export const ACTIVITY_TYPES: readonly ActivityType[] = ['Call', 'Email', 'Message', 'Meeting', 'Note'];
+/** A log entry is an activity or a status change; only the server records status changes. */
+export type LogEntryType = ActivityType | 'StatusChange';
+
+/** The activity types a user can log, in API order. */
+export const ACTIVITY_TYPES: readonly ActivityType[] = [
+  'Call',
+  'Email',
+  'Message',
+  'Meeting',
+  'Note',
+];
 
 /** Mirrors the API's Activity.NoteMaxLength. */
 export const NOTE_MAX_LENGTH = 2000;
@@ -47,11 +67,14 @@ export const NOTE_MAX_LENGTH = 2000;
 /** Mirrors the API's ActivityLogEntry. */
 export interface ActivityLogEntry {
   id: string;
-  type: ActivityType;
+  type: LogEntryType;
   note: string;
   occurredAt: string;
   /** Display name of the user who logged it. */
   authorName: string;
+  /** Set only for `StatusChange` entries. */
+  fromStatus: LeadStatus | null;
+  toStatus: LeadStatus | null;
 }
 
 /** Mirrors the API's ActivityLogResponse. */
@@ -65,6 +88,12 @@ export interface LogActivityRequest {
   note: string;
   /** ISO 8601 with an offset. */
   occurredAt: string;
+}
+
+/** Body of `PATCH /api/leads/{id}/status`. */
+export interface ChangeStatusRequest {
+  status: LeadStatus;
+  version: number;
 }
 
 /** The resource methods must be called from an injection context (e.g. a component field). */
@@ -95,5 +124,10 @@ export class LeadsApi {
       `/api/leads/${encodeURIComponent(leadId)}/activities`,
       request,
     );
+  }
+
+  /** Changes a lead's status; emits the lead's fresh details. A stale `version` fails with 409. */
+  changeStatus(leadId: string, request: ChangeStatusRequest): Observable<LeadDetails> {
+    return this.http.patch<LeadDetails>(`/api/leads/${encodeURIComponent(leadId)}/status`, request);
   }
 }

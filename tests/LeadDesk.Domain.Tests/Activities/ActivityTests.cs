@@ -1,4 +1,5 @@
 using LeadDesk.Domain.Activities;
+using LeadDesk.Domain.Leads;
 
 namespace LeadDesk.Domain.Tests.Activities;
 
@@ -78,5 +79,75 @@ public class ActivityTests
 
         Assert.Equal(TimeSpan.Zero, activity.OccurredAt.Offset);
         Assert.Equal(local.UtcDateTime, activity.OccurredAt.UtcDateTime);
+    }
+
+    [Fact]
+    public void Record_rejects_a_status_change()
+    {
+        Assert.Throws<ArgumentException>(() => Record(type: ActivityType.StatusChange));
+    }
+
+    [Theory]
+    [InlineData(ActivityType.Call, true)]
+    [InlineData(ActivityType.Email, true)]
+    [InlineData(ActivityType.Message, true)]
+    [InlineData(ActivityType.Meeting, true)]
+    [InlineData(ActivityType.Note, false)]
+    [InlineData(ActivityType.StatusChange, false)]
+    public void CountsAsContact_is_true_only_for_activities_that_reach_the_prospect(ActivityType type, bool expected)
+    {
+        Assert.Equal(expected, type.CountsAsContact());
+    }
+
+    [Fact]
+    public void RecordStatusChange_stores_from_to_the_trimmed_note_and_utc_occurred_at()
+    {
+        var local = new DateTimeOffset(2026, 12, 5, 16, 20, 0, TimeSpan.FromHours(7));
+
+        var entry = Activity.RecordStatusChange(
+            LeadId, LeadStatus.New, LeadStatus.Contacted, "  after first contact ", local, AuthorId, Now);
+
+        Assert.Equal(ActivityType.StatusChange, entry.Type);
+        Assert.Equal(LeadId, entry.LeadId);
+        Assert.Equal(LeadStatus.New, entry.FromStatus);
+        Assert.Equal(LeadStatus.Contacted, entry.ToStatus);
+        Assert.Equal("after first contact", entry.Note);
+        Assert.Equal(TimeSpan.Zero, entry.OccurredAt.Offset);
+        Assert.Equal(local.UtcDateTime, entry.OccurredAt.UtcDateTime);
+        Assert.Equal(Now, entry.CreatedAt);
+        Assert.Equal(AuthorId, entry.CreatedByUserId);
+        Assert.Equal(7, entry.Id.Version);
+    }
+
+    [Fact]
+    public void RecordStatusChange_stores_an_empty_note_when_none_is_given()
+    {
+        var entry = Activity.RecordStatusChange(
+            LeadId, LeadStatus.Contacted, LeadStatus.Qualified, null, Now, AuthorId, Now);
+
+        Assert.Equal("", entry.Note);
+    }
+
+    [Fact]
+    public void RecordStatusChange_rejects_the_same_status_twice()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            Activity.RecordStatusChange(LeadId, LeadStatus.Booked, LeadStatus.Booked, null, Now, AuthorId, Now));
+    }
+
+    [Fact]
+    public void RecordStatusChange_rejects_a_missing_author()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            Activity.RecordStatusChange(LeadId, LeadStatus.New, LeadStatus.Contacted, null, Now, Guid.Empty, Now));
+    }
+
+    [Fact]
+    public void Ordinary_activities_have_no_statuses()
+    {
+        var activity = Record();
+
+        Assert.Null(activity.FromStatus);
+        Assert.Null(activity.ToStatus);
     }
 }

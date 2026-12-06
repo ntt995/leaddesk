@@ -23,6 +23,7 @@ public sealed class AuthorizationTests(LeadDeskApiFactory factory)
         ("GET", "/api/leads/{id}"),
         ("GET", "/api/leads/{id}/activities"),
         ("POST", "/api/leads/{id}/activities"),
+        ("PATCH", "/api/leads/{id}/status"),
     ];
 
     private static TestUser UserNamed(string who) => who switch
@@ -46,7 +47,7 @@ public sealed class AuthorizationTests(LeadDeskApiFactory factory)
                 var allowed = method == "POST" ? 201 : 200;
                 data.Add("maya", method, route, allowed);
                 data.Add("leo", method, route, allowed);
-                data.Add("olivia", method, route, method == "POST" ? 403 : 200);
+                data.Add("olivia", method, route, method == "GET" ? 200 : 403);
                 data.Add("none", method, route, 403);
                 data.Add("unknown", method, route, 403);
             }
@@ -72,6 +73,7 @@ public sealed class AuthorizationTests(LeadDeskApiFactory factory)
         using var client = factory.CreateClientAs(UserNamed(who));
         using var request = new HttpRequestMessage(new HttpMethod(method), route.Replace("{id}", lead.Id.ToString()));
         if (method == "POST") request.Content = JsonContent.Create(new { type = "Call", note = "Called.", occurredAt = Now });
+        if (method == "PATCH") request.Content = JsonContent.Create(new { status = "Qualified", version = lead.Version });
         var response = await client.SendAsync(request);
 
         Assert.Equal((HttpStatusCode)expected, response.StatusCode);
@@ -83,6 +85,7 @@ public sealed class AuthorizationTests(LeadDeskApiFactory factory)
             // Refused before the endpoint runs: nothing is written.
             Assert.Equal(0, await QueryAsync(db => db.Activities.CountAsync()));
             Assert.Equal(0, await QueryAsync(db => db.Users.CountAsync()));
+            Assert.Equal(LeadStatus.New, await QueryAsync(db => db.Leads.Select(stored => stored.Status).SingleAsync()));
         }
     }
 

@@ -73,8 +73,10 @@ public sealed class LogActivityTests(LeadDeskApiFactory factory)
         Assert.Null(response.Headers.Location);
         var item = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         Assert.Equal(
-            ["authorName", "id", "note", "occurredAt", "type"],
+            ["authorName", "fromStatus", "id", "note", "occurredAt", "toStatus", "type"],
             item.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("fromStatus").ValueKind);
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("toStatus").ValueKind);
         Assert.Equal("Maya Chen", item.GetProperty("authorName").GetString());
         Assert.Equal("Email", item.GetProperty("type").GetString());
         Assert.Equal("Sent the price guide.", item.GetProperty("note").GetString());
@@ -84,8 +86,10 @@ public sealed class LogActivityTests(LeadDeskApiFactory factory)
 
         using var client = factory.CreateClientAs();
         var log = JsonDocument.Parse(await client.GetStringAsync($"/api/leads/{lead.Id}/activities")).RootElement;
-        var listed = Assert.Single(log.GetProperty("items").EnumerateArray());
-        Assert.Equal(item.GetProperty("id").GetString(), listed.GetProperty("id").GetString());
+        // The Email was the first contact, so the log also holds its status entry.
+        Assert.Contains(
+            item.GetProperty("id").GetString(),
+            log.GetProperty("items").EnumerateArray().Select(listed => listed.GetProperty("id").GetString()));
     }
 
     [Fact]
@@ -108,20 +112,21 @@ public sealed class LogActivityTests(LeadDeskApiFactory factory)
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var item = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         Assert.Equal("Leo Martins", item.GetProperty("authorName").GetString());
-        var stored = await QueryAsync(db => db.Activities.AsNoTracking().SingleAsync());
+        var stored = await QueryAsync(db =>
+            db.Activities.AsNoTracking().SingleAsync(activity => activity.Type == ActivityType.Call));
         var leo = await QueryAsync(db => db.Users.AsNoTracking().SingleAsync(user => user.Subject == "kc-leo"));
         Assert.Equal(leo.Id, stored.CreatedByUserId);
         Assert.NotEqual(bodyUser, stored.CreatedByUserId);
     }
 
     [Fact]
-    public async Task Sets_last_activity_from_null_and_leaves_status_new()
+    public async Task Sets_last_activity_from_null_and_a_note_leaves_status_new()
     {
         var lead = NewLead("first");
         await factory.ResetAsync(lead);
         var occurredAt = Now.AddMinutes(-40);
 
-        var response = await PostAsync(lead.Id, new { type = "Call", note = "Left a voicemail.", occurredAt });
+        var response = await PostAsync(lead.Id, new { type = "Note", note = "Prefers mornings.", occurredAt });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var stored = await LoadLeadAsync(lead.Id);
@@ -156,7 +161,8 @@ public sealed class LogActivityTests(LeadDeskApiFactory factory)
         var after = await LoadLeadAsync(lead.Id);
         Assert.Equal(before.LastActivityAt, after.LastActivityAt);
         Assert.Equal(before.UpdatedAt, after.UpdatedAt);
-        Assert.Equal(2, await CountActivitiesAsync());
+        // The Call, its first-contact status entry, and the Note.
+        Assert.Equal(3, await CountActivitiesAsync());
     }
 
     [Fact]
@@ -176,7 +182,10 @@ public sealed class LogActivityTests(LeadDeskApiFactory factory)
 
         var after = DateTimeOffset.UtcNow;
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var createdAt = await QueryAsync(db => db.Activities.Select(activity => activity.CreatedAt).SingleAsync());
+        var createdAt = await QueryAsync(db => db.Activities
+            .Where(activity => activity.Type == ActivityType.Call)
+            .Select(activity => activity.CreatedAt)
+            .SingleAsync());
         Assert.InRange(createdAt, before.AddSeconds(-1), after.AddSeconds(1));
     }
 
@@ -233,6 +242,105 @@ public sealed class LogActivityTests(LeadDeskApiFactory factory)
 
         await AssertBadRequestAsync(response);
         Assert.Equal(0, await CountActivitiesAsync());
+    }
+
+    private Task<List<Activity>> StatusEntriesAsync(Guid leadId) =>
+        QueryAsync(db => db.Activities.AsNoTracking()
+            .Where(activity => activity.LeadId == leadId && activity.Type == ActivityType.StatusChange)
+            .ToListAsync());
+
+    [Fact]
+    public async Task A_call_on_a_new_lead_moves_it_to_contacted_and_logs_one_status_entry()
+    {
+        var lead = NewLead("first-contact");
+        await factory.ResetAsync(lead);
+        var occurredAt = Now.AddMinutes(-40);
+
+        var response = await PostAsync(lead.Id, new { type = "Call", note = "Left a voicemail.", occurredAt });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var stored = await LoadLeadAsync(lead.Id);
+        Assert.Equal(LeadStatus.Contacted, stored.Status);
+        var call = await QueryAsync(db => db.Activities.AsNoTracking()
+            .SingleAsync(activity => activity.Type == ActivityType.Call));
+        var entry = Assert.Single(await StatusEntriesAsync(lead.Id));
+        Assert.Equal(LeadStatus.New, entry.FromStatus);
+        Assert.Equal(LeadStatus.Contacted, entry.ToStatus);
+        Assert.Equal("after first contact", entry.Note);
+        Assert.Equal(call.CreatedByUserId, entry.CreatedByUserId);
+        Assert.Equal(occurredAt, entry.OccurredAt);
+    }
+
+    [Fact]
+    public async Task A_note_on_a_new_lead_leaves_it_new_without_a_status_entry()
+    {
+        var lead = NewLead("note-only");
+        await factory.ResetAsync(lead);
+
+        var response = await PostAsync(lead.Id, new { type = "Note", note = "Prefers mornings.", occurredAt = Now });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(LeadStatus.New, (await LoadLeadAsync(lead.Id)).Status);
+        Assert.Empty(await StatusEntriesAsync(lead.Id));
+    }
+
+    [Fact]
+    public async Task A_call_on_a_qualified_lead_leaves_its_status_unchanged()
+    {
+        var lead = NewLead("qualified");
+        lead.ChangeStatus(LeadStatus.Qualified, Now);
+        await factory.ResetAsync(lead);
+
+        var response = await PostAsync(lead.Id, new { type = "Call", note = "Checked in.", occurredAt = Now });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(LeadStatus.Qualified, (await LoadLeadAsync(lead.Id)).Status);
+        Assert.Empty(await StatusEntriesAsync(lead.Id));
+    }
+
+    [Fact]
+    public async Task Parallel_first_contacts_log_exactly_one_status_entry()
+    {
+        var lead = NewLead("parallel");
+        await factory.ResetAsync(lead);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(i =>
+            PostAsync(lead.Id, new { type = "Call", note = $"Call {i}.", occurredAt = Now.AddMinutes(-i) })));
+
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.Created, response.StatusCode));
+        Assert.Equal(LeadStatus.Contacted, (await LoadLeadAsync(lead.Id)).Status);
+        Assert.Single(await StatusEntriesAsync(lead.Id));
+        Assert.Equal(7, await CountActivitiesAsync());
+    }
+
+    [Fact]
+    public async Task Rejects_a_status_change_type_and_writes_nothing()
+    {
+        var lead = NewLead("status-type");
+        await factory.ResetAsync(lead);
+
+        var problem = await AssertBadRequestAsync(
+            await PostAsync(lead.Id, new { type = "StatusChange", note = "Moved.", occurredAt = Now }));
+
+        AssertFieldError(problem, "type");
+        Assert.Equal(0, await CountActivitiesAsync());
+        var stored = await LoadLeadAsync(lead.Id);
+        Assert.Equal(LeadStatus.New, stored.Status);
+        Assert.Null(stored.LastActivityAt);
+    }
+
+    [Fact]
+    public async Task Last_activity_comes_from_the_activity_and_never_from_its_status_entry()
+    {
+        var lead = NewLead("last-activity");
+        await factory.ResetAsync(lead);
+        var occurredAt = Now.AddDays(-2);
+
+        await PostAsync(lead.Id, new { type = "Meeting", note = "Consultation.", occurredAt });
+
+        var stored = await LoadLeadAsync(lead.Id);
+        Assert.Equal(LeadStatus.Contacted, stored.Status);
+        Assert.Equal(occurredAt, stored.LastActivityAt);
     }
 
     [Fact]

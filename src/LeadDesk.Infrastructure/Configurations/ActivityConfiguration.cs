@@ -26,6 +26,8 @@ internal sealed class ActivityConfiguration : IEntityTypeConfiguration<Activity>
 
         builder.Property(activity => activity.Type).HasConversion<string>().IsRequired();
         builder.Property(activity => activity.Note).IsRequired();
+        builder.Property(activity => activity.FromStatus).HasConversion<string>();
+        builder.Property(activity => activity.ToStatus).HasConversion<string>();
 
         builder.HasIndex(activity => new { activity.LeadId, activity.OccurredAt });
     }

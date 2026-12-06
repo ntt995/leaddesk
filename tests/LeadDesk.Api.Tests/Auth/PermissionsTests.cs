@@ -10,8 +10,8 @@ public sealed class PermissionsTests
             roles.Select(role => new Claim("roles", role)).Append(new Claim("sub", "kc-1")), "test"));
 
     [Theory]
-    [InlineData("salesperson", new[] { "activities:log", "leads:read" })]
-    [InlineData("sales-manager", new[] { "activities:log", "leads:read" })]
+    [InlineData("salesperson", new[] { "activities:log", "leads:change-status", "leads:read" })]
+    [InlineData("sales-manager", new[] { "activities:log", "leads:change-status", "leads:read" })]
     [InlineData("clinic-owner", new[] { "leads:read" })]
     public void Maps_each_role(string role, string[] expected)
     {
@@ -21,7 +21,7 @@ public sealed class PermissionsTests
     [Fact]
     public void Several_roles_give_the_sorted_union_without_duplicates()
     {
-        Assert.Equal(["activities:log", "leads:read"], Permissions.Of(WithRoles("clinic-owner", "salesperson", "sales-manager")));
+        Assert.Equal(["activities:log", "leads:change-status", "leads:read"], Permissions.Of(WithRoles("clinic-owner", "salesperson", "sales-manager")));
     }
 
     [Fact]

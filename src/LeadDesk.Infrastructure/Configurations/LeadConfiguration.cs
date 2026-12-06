@@ -21,5 +21,8 @@ internal sealed class LeadConfiguration : IEntityTypeConfiguration<Lead>
         builder.Property(lead => lead.ServiceInterest).IsRequired();
 
         builder.Property(lead => lead.Status).HasConversion<string>().IsRequired();
+
+        // Npgsql maps a uint row version to PostgreSQL's xmin system column: no column of its own.
+        builder.Property(lead => lead.Version).IsRowVersion();
     }
 }

@@ -23,6 +23,7 @@ public sealed class AuthenticationTests(LeadDeskApiFactory factory)
         ("GET", "/api/leads/{id}"),
         ("GET", "/api/leads/{id}/activities"),
         ("POST", "/api/leads/{id}/activities"),
+        ("PATCH", "/api/leads/{id}/status"),
         ("GET", "/api/me"),
     ];
 
@@ -77,6 +78,7 @@ public sealed class AuthenticationTests(LeadDeskApiFactory factory)
         using var request = new HttpRequestMessage(new HttpMethod(method), route.Replace("{id}", lead.Id.ToString()));
         if (token is not null) request.Headers.Authorization = LeadDeskApiFactory.Bearer(token);
         if (method == "POST") request.Content = JsonContent.Create(new { type = "Call", note = "Called.", occurredAt = Now });
+        if (method == "PATCH") request.Content = JsonContent.Create(new { status = "Qualified", version = lead.Version });
         return await client.SendAsync(request);
     }
 

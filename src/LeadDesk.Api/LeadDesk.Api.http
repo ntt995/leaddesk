@@ -5,7 +5,7 @@
 # Authorization header, and paste it here. Tokens expire after a few minutes.
 @token = paste-an-access-token-here
 # The token's roles decide access: maya.chen (salesperson) may log activities; olivia.reed
-# (clinic owner) only reads, so her token gets 403 on the POST below.
+# (clinic owner) only reads, so her token gets 403 on the POST and PATCH below.
 
 GET {{LeadDesk.Api_HostAddress}}/api/leads
 Accept: application/json
@@ -35,6 +35,19 @@ Authorization: Bearer {{token}}
   "type": "Call",
   "note": "Left a voicemail.",
   "occurredAt": "2026-12-05T09:20:00Z"
+}
+
+###
+
+# Set "version" to the lead's current version from GET /api/leads/{id}; a stale one gets 409.
+PATCH {{LeadDesk.Api_HostAddress}}/api/leads/{{leadId}}/status
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{token}}
+
+{
+  "status": "Qualified",
+  "version": 1234
 }
 
 ###

@@ -20,6 +20,7 @@ const leadDto = (overrides: Partial<LeadDetailsDto> = {}): LeadDetailsDto => ({
   status: 'Contacted',
   receivedAt: new Date().toISOString(),
   lastActivityAt: null,
+  version: 41,
   ...overrides,
 });
 
@@ -29,6 +30,8 @@ const entry = (overrides: Partial<ActivityLogEntry>): ActivityLogEntry => ({
   note: 'Left a voicemail.',
   occurredAt: new Date().toISOString(),
   authorName: 'Maya Chen',
+  fromStatus: null,
+  toStatus: null,
   ...overrides,
 });
 
@@ -47,7 +50,7 @@ describe('LeadDetails', () => {
 
   afterEach(() => http.verify());
 
-  const ALL: Permission[] = ['activities:log', 'leads:read'];
+  const ALL: Permission[] = ['activities:log', 'leads:change-status', 'leads:read'];
 
   /** Renders the page; `permissions` answers /api/me, or null leaves it pending. */
   function render(id = LEAD_ID, permissions: Permission[] | null = ALL) {
@@ -63,7 +66,9 @@ describe('LeadDetails', () => {
   }
 
   function flushMe(permissions: Permission[]) {
-    http.expectOne('/api/me').flush({ id: 'u1', displayName: 'Maya Chen', email: null, permissions });
+    http
+      .expectOne('/api/me')
+      .flush({ id: 'u1', displayName: 'Maya Chen', email: null, permissions });
   }
 
   async function settle(fixture: ComponentFixture<LeadDetails>) {
@@ -124,7 +129,10 @@ describe('LeadDetails', () => {
     await settle(fixture);
 
     const authors = Array.from(element.querySelectorAll('ol li [data-author]'));
-    expect(authors.map((author) => author.textContent?.trim())).toEqual(['Leo Martins', 'Maya Chen']);
+    expect(authors.map((author) => author.textContent?.trim())).toEqual([
+      'Leo Martins',
+      'Maya Chen',
+    ]);
     const firstMeta = authors[0].parentElement?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
     expect(firstMeta).toMatch(/^Leo Martins · now · /);
   });
@@ -141,13 +149,24 @@ describe('LeadDetails', () => {
       expect(form(element)).not.toBeNull();
     });
 
-    it('shows the log without the form to a read-only user', async () => {
+    it('shows the status control to a user who may change status', async () => {
+      const { fixture, element } = render(LEAD_ID, ALL);
+      detailsRequest().flush(leadDto({ status: 'Qualified' }));
+      activitiesRequest().flush({ items: [] });
+      await settle(fixture);
+
+      expect(element.querySelector<HTMLSelectElement>('#lead-status')?.value).toBe('Qualified');
+    });
+
+    it('shows the log and the badge without the form or the status control to a read-only user', async () => {
       const { fixture, element } = render(LEAD_ID, ['leads:read']);
       detailsRequest().flush(leadDto());
       activitiesRequest().flush({ items: [entry({ note: 'Left a voicemail.' })] });
       await settle(fixture);
 
       expect(form(element)).toBeNull();
+      expect(element.querySelector('#lead-status')).toBeNull();
+      expect(element.querySelector('main p')?.textContent).toContain('Contacted');
       expect(element.querySelector('ol li p')?.textContent?.trim()).toBe('Left a voicemail.');
     });
 
@@ -177,6 +196,51 @@ describe('LeadDetails', () => {
       expect(element.querySelector('main [data-state="error"]')).toBeNull();
       expect(element.querySelector('[data-section="activity"]')).toBeNull();
     });
+  });
+
+  it('renders a status entry with both badges, its author, and its note', async () => {
+    const { fixture, element } = render();
+    detailsRequest().flush(leadDto());
+    activitiesRequest().flush({
+      items: [
+        entry({
+          type: 'StatusChange',
+          note: 'after first contact',
+          fromStatus: 'New',
+          toStatus: 'Contacted',
+        }),
+        entry({ type: 'Email', note: 'Sent the price guide.' }),
+      ],
+    });
+    await settle(fixture);
+
+    const items = element.querySelectorAll('ol li');
+    const status = items[0];
+    expect(status.getAttribute('data-entry')).toBe('status-change');
+    expect(status.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe('→');
+    const change = status.querySelector('[data-change]')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(change).toBe('Status changed from New to Contacted');
+    const badges = Array.from(status.querySelectorAll('[data-change] span'));
+    expect(badges.map((badge) => badge.className)).toEqual([
+      expect.stringContaining('bg-status-new-bg'),
+      expect.stringContaining('bg-status-contacted-bg'),
+    ]);
+    const meta = status.querySelector('[data-author]')?.parentElement?.textContent;
+    expect(meta?.replace(/\s+/g, ' ').trim()).toMatch(/^Maya Chen · after first contact · now · /);
+    expect(items[1].querySelector('p')?.textContent?.trim()).toBe('Sent the price guide.');
+  });
+
+  it('leaves the note out of a manual status entry', async () => {
+    const { fixture, element } = render();
+    detailsRequest().flush(leadDto());
+    activitiesRequest().flush({
+      items: [entry({ type: 'StatusChange', note: '', fromStatus: 'Contacted', toStatus: 'Lost' })],
+    });
+    await settle(fixture);
+
+    const meta = element.querySelector('ol li [data-author]')?.parentElement?.textContent;
+    expect(meta?.replace(/\s+/g, ' ').trim()).toMatch(/^Maya Chen · now · /);
+    expect(element.querySelector('ol li [data-note]')).toBeNull();
   });
 
   it('omits the enquiry message when there is none', async () => {
@@ -283,7 +347,9 @@ describe('LeadDetails', () => {
       const note = element.querySelector<HTMLTextAreaElement>('#activity-note')!;
       note.value = saved.note;
       note.dispatchEvent(new Event('input'));
-      element.querySelector<HTMLButtonElement>('[data-form="activity"] button[type="submit"]')!.click();
+      element
+        .querySelector<HTMLButtonElement>('[data-form="activity"] button[type="submit"]')!
+        .click();
       await settle(fixture);
       http
         .expectOne({ method: 'POST', url: `/api/leads/${LEAD_ID}/activities` })
@@ -312,34 +378,75 @@ describe('LeadDetails', () => {
       expect(element.querySelector('[data-form="activity"]')).toBeNull();
     });
 
-    it('inserts the confirmed entry in API order, marks it saved, and moves last activity forward', async () => {
-      const newest = entry({ note: 'Newest.', occurredAt: '2026-12-05T11:00:00+00:00' });
-      const oldest = entry({ note: 'Oldest.', occurredAt: '2026-12-05T08:00:00+00:00' });
-      const { fixture, element } = await loaded(
-        leadDto({ lastActivityAt: '2026-12-05T08:00:00+00:00' }),
-        [newest, oldest],
-      );
+    it('reloads the lead and the log after a save, and marks the saved entry', async () => {
+      const { fixture, element } = await loaded(leadDto({ status: 'New' }), [
+        entry({ type: 'Note', note: 'Prefers mornings.' }),
+      ]);
 
-      await save(fixture, element, entry({ note: 'Middle.', occurredAt: '2026-12-05T09:20:00+00:00' }));
+      const saved = entry({ note: 'Left a voicemail.', occurredAt: '2026-12-05T09:20:00+00:00' });
+      await save(fixture, element, saved);
+      detailsRequest().flush(
+        leadDto({ status: 'Contacted', lastActivityAt: saved.occurredAt, version: 42 }),
+      );
+      activitiesRequest().flush({
+        items: [
+          entry({
+            type: 'StatusChange',
+            note: 'after first contact',
+            fromStatus: 'New',
+            toStatus: 'Contacted',
+            occurredAt: saved.occurredAt,
+          }),
+          saved,
+          entry({
+            type: 'Note',
+            note: 'Prefers mornings.',
+            occurredAt: '2026-12-05T08:00:00+00:00',
+          }),
+        ],
+      });
       await settle(fixture);
 
-      expect(notes(element)).toEqual(['Newest.', 'Middle.', 'Oldest.']);
+      expect(element.querySelector('ol li')?.getAttribute('data-entry')).toBe('status-change');
+      expect(notes(element)).toEqual(['Left a voicemail.', 'Prefers mornings.']);
       const savedItems = element.querySelectorAll('ol li [data-saved]');
       expect(savedItems).toHaveLength(1);
-      expect(savedItems[0].closest('li')?.querySelector('p')?.textContent).toContain('Middle.');
+      expect(savedItems[0].closest('li')?.querySelector('p')?.textContent).toContain(
+        'Left a voicemail.',
+      );
       expect(lastActivity(element)).toBe('2026-12-05T09:20:00+00:00');
+      expect(element.querySelector('main p')?.textContent).toContain('Contacted');
     });
 
-    it('keeps last activity when the saved entry is older', async () => {
-      const { fixture, element } = await loaded(
-        leadDto({ lastActivityAt: '2026-12-05T11:00:00+00:00' }),
-      );
+    it('reloads the lead and the log after a status change', async () => {
+      const { fixture, element } = await loaded(leadDto({ status: 'Contacted', version: 41 }));
 
-      await save(fixture, element, entry({ note: 'Backdated.', occurredAt: '2026-12-01T09:00:00+00:00' }));
+      const select = element.querySelector<HTMLSelectElement>('#lead-status')!;
+      select.value = 'Qualified';
+      select.dispatchEvent(new Event('change'));
+      await settle(fixture);
+      element.querySelector<HTMLButtonElement>('[data-form="status"] button')!.click();
+      await settle(fixture);
+      http
+        .expectOne({ method: 'PATCH', url: `/api/leads/${LEAD_ID}/status` })
+        .flush(leadDto({ status: 'Qualified', version: 42 }));
+      fixture.detectChanges();
+      TestBed.tick();
+
+      detailsRequest().flush(leadDto({ status: 'Qualified', version: 42 }));
+      activitiesRequest().flush({
+        items: [
+          entry({ type: 'StatusChange', note: '', fromStatus: 'Contacted', toStatus: 'Qualified' }),
+        ],
+      });
       await settle(fixture);
 
-      expect(lastActivity(element)).toBe('2026-12-05T11:00:00+00:00');
-      expect(notes(element)).toEqual(['Backdated.']);
+      expect(element.querySelector('main p')?.textContent).toContain('Qualified');
+      expect(element.querySelector('[data-change]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'Status changed from Contacted to Qualified',
+      );
+      expect(element.querySelector('[role="status"]')?.textContent).toContain('Status updated');
+      expect(element.querySelector('ol li [data-saved]')).toBeNull();
     });
 
     it('reloads the log when it had failed to load', async () => {
@@ -350,6 +457,7 @@ describe('LeadDetails', () => {
 
       const saved = entry({ note: 'Called back.' });
       await save(fixture, element, saved);
+      detailsRequest().flush(leadDto());
       activitiesRequest().flush({ items: [saved] });
       await settle(fixture);
 

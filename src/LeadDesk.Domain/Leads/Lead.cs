@@ -17,6 +17,9 @@ public class Lead
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>Changes on every write to the lead; guards manual status changes against stale edits.</summary>
+    public uint Version { get; private set; }
+
     private Lead()
     {
     }
@@ -55,5 +58,27 @@ public class Lead
             CreatedAt = now,
             UpdatedAt = now,
         };
+    }
+
+    /// <summary>
+    /// Moves the lead to <paramref name="to"/> and returns the previous status. A lead never goes back to New.
+    /// Setting the current status again is the caller's to handle.
+    /// </summary>
+    public LeadStatus ChangeStatus(LeadStatus to, DateTimeOffset now)
+    {
+        if (!Enum.IsDefined(to))
+        {
+            throw new ArgumentOutOfRangeException(nameof(to), to, "Unknown lead status.");
+        }
+
+        if (to == LeadStatus.New)
+        {
+            throw new ArgumentException("A lead can't go back to New.", nameof(to));
+        }
+
+        var previous = Status;
+        Status = to;
+        UpdatedAt = now;
+        return previous;
     }
 }

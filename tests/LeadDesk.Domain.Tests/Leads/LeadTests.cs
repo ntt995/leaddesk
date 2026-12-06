@@ -69,4 +69,48 @@ public class LeadTests
             _ => throw new InvalidOperationException(field),
         });
     }
+
+    [Fact]
+    public void ChangeStatus_returns_the_previous_status_and_updates_status_and_updated_at()
+    {
+        var lead = Receive();
+        var later = Now.AddHours(1);
+
+        var previous = lead.ChangeStatus(LeadStatus.Qualified, later);
+
+        Assert.Equal(LeadStatus.New, previous);
+        Assert.Equal(LeadStatus.Qualified, lead.Status);
+        Assert.Equal(later, lead.UpdatedAt);
+    }
+
+    [Fact]
+    public void ChangeStatus_rejects_going_back_to_new()
+    {
+        var lead = Receive();
+        lead.ChangeStatus(LeadStatus.Contacted, Now);
+
+        Assert.Throws<ArgumentException>(() => lead.ChangeStatus(LeadStatus.New, Now.AddHours(1)));
+        Assert.Equal(LeadStatus.Contacted, lead.Status);
+    }
+
+    [Fact]
+    public void ChangeStatus_rejects_an_undefined_status()
+    {
+        var lead = Receive();
+
+        Assert.ThrowsAny<ArgumentException>(() => lead.ChangeStatus((LeadStatus)99, Now));
+        Assert.Equal(LeadStatus.New, lead.Status);
+    }
+
+    [Fact]
+    public void ChangeStatus_allows_reopening_a_lost_lead()
+    {
+        var lead = Receive();
+        lead.ChangeStatus(LeadStatus.Lost, Now);
+
+        var previous = lead.ChangeStatus(LeadStatus.Contacted, Now.AddDays(1));
+
+        Assert.Equal(LeadStatus.Lost, previous);
+        Assert.Equal(LeadStatus.Contacted, lead.Status);
+    }
 }
