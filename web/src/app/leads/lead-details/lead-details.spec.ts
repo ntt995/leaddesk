@@ -27,6 +27,7 @@ const entry = (overrides: Partial<ActivityLogEntry>): ActivityLogEntry => ({
   type: 'Call',
   note: 'Left a voicemail.',
   occurredAt: new Date().toISOString(),
+  authorName: 'Maya Chen',
   ...overrides,
 });
 
@@ -103,6 +104,20 @@ describe('LeadDetails', () => {
       'Sent the price guide.',
     ]);
     expect(entries[0].querySelector('time')?.getAttribute('datetime')).toBeTruthy();
+  });
+
+  it('shows who logged each entry before its time', async () => {
+    const { fixture, element } = render();
+    detailsRequest().flush(leadDto());
+    activitiesRequest().flush({
+      items: [entry({ authorName: 'Leo Martins' }), entry({ authorName: 'Maya Chen' })],
+    });
+    await settle(fixture);
+
+    const authors = Array.from(element.querySelectorAll('ol li [data-author]'));
+    expect(authors.map((author) => author.textContent?.trim())).toEqual(['Leo Martins', 'Maya Chen']);
+    const firstMeta = authors[0].parentElement?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    expect(firstMeta).toMatch(/^Leo Martins · now · /);
   });
 
   it('omits the enquiry message when there is none', async () => {

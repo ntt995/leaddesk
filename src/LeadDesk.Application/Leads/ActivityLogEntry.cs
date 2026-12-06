@@ -7,4 +7,5 @@ public sealed record ActivityLogEntry(
     Guid Id,
     ActivityType Type,
     string Note,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt,
+    string AuthorName);

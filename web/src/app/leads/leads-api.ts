@@ -50,6 +50,8 @@ export interface ActivityLogEntry {
   type: ActivityType;
   note: string;
   occurredAt: string;
+  /** Display name of the user who logged it. */
+  authorName: string;
 }
 
 /** Mirrors the API's ActivityLogResponse. */

@@ -11,6 +11,9 @@
       >Inbox</a
     >
   </nav>
+  @if (authenticated().isAuthenticated) {
+    <app-user-chip class="ml-auto" />
+  }
 </header>
 
 <router-outlet />

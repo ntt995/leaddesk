@@ -1,6 +1,8 @@
 using LeadDesk.Application.Leads;
+using LeadDesk.Application.Users;
 using LeadDesk.Infrastructure.Leads;
 using LeadDesk.Infrastructure.Seeding;
+using LeadDesk.Infrastructure.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -29,6 +31,7 @@ public static class DependencyInjection
         });
         services.AddScoped<ILeadQueries, LeadQueries>();
         services.AddScoped<ILeadCommands, LeadCommands>();
+        services.AddScoped<IUserDirectory, UserDirectory>();
         services.TryAddSingleton(TimeProvider.System);
         return services;
     }

@@ -15,7 +15,7 @@ public sealed class ListLeadsTests(LeadDeskApiFactory factory)
 
     private async Task<JsonElement> GetInboxAsync()
     {
-        using var client = factory.CreateClient();
+        using var client = factory.CreateClientAs();
         var response = await client.GetAsync("/api/leads");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

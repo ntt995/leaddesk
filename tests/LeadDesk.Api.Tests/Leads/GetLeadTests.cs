@@ -15,7 +15,7 @@ public sealed class GetLeadTests(LeadDeskApiFactory factory)
         var lead = Lead.Receive("ext-1", "booking", "Priya Raman", "+1 555 0163", "priya@example.com",
             "Dental implant", "Weekday mornings\nsuit me best.", Now.AddHours(-3), Now);
         await factory.ResetAsync(lead);
-        using var client = factory.CreateClient();
+        using var client = factory.CreateClientAs();
 
         var response = await client.GetAsync($"/api/leads/{lead.Id}");
 
@@ -45,7 +45,7 @@ public sealed class GetLeadTests(LeadDeskApiFactory factory)
         var lead = Lead.Receive("ext-2", "booking", "Grace Liu", "+1 555 0170", "grace@example.com",
             "Porcelain veneers", null, Now, Now);
         await factory.ResetAsync(lead);
-        using var client = factory.CreateClient();
+        using var client = factory.CreateClientAs();
 
         var body = JsonDocument.Parse(await client.GetStringAsync($"/api/leads/{lead.Id}")).RootElement;
 
@@ -56,7 +56,7 @@ public sealed class GetLeadTests(LeadDeskApiFactory factory)
     public async Task Returns_not_found_problem_details_for_an_unknown_lead()
     {
         await factory.ResetAsync();
-        using var client = factory.CreateClient();
+        using var client = factory.CreateClientAs();
 
         var response = await client.GetAsync($"/api/leads/{Guid.NewGuid()}");
 
@@ -66,7 +66,7 @@ public sealed class GetLeadTests(LeadDeskApiFactory factory)
     [Fact]
     public async Task Returns_not_found_problem_details_for_an_id_that_is_not_a_uuid()
     {
-        using var client = factory.CreateClient();
+        using var client = factory.CreateClientAs();
 
         var response = await client.GetAsync("/api/leads/not-a-guid");
 

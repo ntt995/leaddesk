@@ -5,6 +5,7 @@ namespace LeadDesk.Domain.Tests.Activities;
 public class ActivityTests
 {
     private static readonly Guid LeadId = Guid.CreateVersion7();
+    private static readonly Guid AuthorId = Guid.CreateVersion7();
     private static readonly DateTimeOffset OccurredAt = new(2026, 12, 5, 9, 20, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Now = new(2026, 12, 5, 10, 0, 0, TimeSpan.Zero);
 
@@ -12,7 +13,7 @@ public class ActivityTests
         string note = "Left a voicemail.",
         ActivityType type = ActivityType.Call,
         DateTimeOffset? occurredAt = null) =>
-        Activity.Record(LeadId, type, note, occurredAt ?? OccurredAt, Now);
+        Activity.Record(LeadId, type, note, occurredAt ?? OccurredAt, AuthorId, Now);
 
     [Fact]
     public void Record_keeps_given_values_and_takes_created_at_from_now()
@@ -24,7 +25,15 @@ public class ActivityTests
         Assert.Equal("Left a voicemail.", activity.Note);
         Assert.Equal(OccurredAt, activity.OccurredAt);
         Assert.Equal(Now, activity.CreatedAt);
+        Assert.Equal(AuthorId, activity.CreatedByUserId);
         Assert.Equal(7, activity.Id.Version);
+    }
+
+    [Fact]
+    public void Record_rejects_a_missing_author()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            Activity.Record(LeadId, ActivityType.Call, "Left a voicemail.", OccurredAt, Guid.Empty, Now));
     }
 
     [Fact]

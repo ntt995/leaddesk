@@ -53,13 +53,16 @@ internal sealed class LeadQueries(LeadDeskDbContext db) : ILeadQueries
         var items = await db.Activities
             .AsNoTracking()
             .Where(activity => activity.LeadId == leadId)
-            .OrderByDescending(activity => activity.OccurredAt)
-            .ThenByDescending(activity => activity.Id)
-            .Select(activity => new ActivityLogEntry(
-                activity.Id,
-                activity.Type,
-                activity.Note,
-                activity.OccurredAt))
+            .Join(db.Users, activity => activity.CreatedByUserId, user => user.Id,
+                (activity, user) => new { activity, user.DisplayName })
+            .OrderByDescending(row => row.activity.OccurredAt)
+            .ThenByDescending(row => row.activity.Id)
+            .Select(row => new ActivityLogEntry(
+                row.activity.Id,
+                row.activity.Type,
+                row.activity.Note,
+                row.activity.OccurredAt,
+                row.DisplayName))
             .ToListAsync(cancellationToken);
 
         return new ActivityLogResponse(items);

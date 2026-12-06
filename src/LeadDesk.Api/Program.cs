@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using LeadDesk.Api.Endpoints;
 using LeadDesk.Infrastructure;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,6 +21,32 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
 
+// The API is a resource server: it validates Keycloak access tokens (signature from the realm's
+// JWKS via OIDC discovery, issuer, audience, expiry) and never sees a password.
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.Authority = builder.Configuration["Auth:Authority"];
+        options.Audience = builder.Configuration["Auth:Audience"];
+        options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+        // Keep OIDC claim names (sub, name, email) instead of the legacy SOAP claim URIs.
+        options.MapInboundClaims = false;
+        options.Events = new JwtBearerEvents
+        {
+            // Every LeadDesk user is keyed by sub; a token without it is not a sign-in.
+            OnTokenValidated = context =>
+            {
+                if (string.IsNullOrWhiteSpace(context.Principal?.FindFirst("sub")?.Value))
+                {
+                    context.Fail("The access token has no 'sub' claim.");
+                }
+
+                return Task.CompletedTask;
+            },
+        };
+    });
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
 app.UseExceptionHandler();
@@ -32,7 +59,11 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapLeadEndpoints();
+app.MapMeEndpoints();
 
 await app.Services.InitializeDatabaseAsync();
 

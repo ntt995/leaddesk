@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using LeadDesk.Application.Leads;
+using LeadDesk.Application.Users;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace LeadDesk.Api.Endpoints;
@@ -7,7 +9,7 @@ public static class LeadEndpoints
 {
     public static IEndpointRouteBuilder MapLeadEndpoints(this IEndpointRouteBuilder app)
     {
-        var leads = app.MapGroup("/api/leads").WithTags("Leads");
+        var leads = app.MapGroup("/api/leads").WithTags("Leads").RequireAuthorization();
 
         leads.MapGet("/", ListInboxAsync).WithName("ListLeads");
         leads.MapGet("/{id:guid}", GetLeadAsync).WithName("GetLead");
@@ -33,10 +35,15 @@ public static class LeadEndpoints
             : TypedResults.NotFound();
 
     // AddValidation rejects an invalid body with 400 problem details before this runs,
-    // so the null-forgiving reads below are safe.
+    // so the null-forgiving reads below are safe. The author is the token's user, never the body.
     private static async Task<Results<Created<ActivityLogEntry>, NotFound>> LogActivityAsync(
-        Guid id, LogActivityRequest request, ILeadCommands commands, CancellationToken cancellationToken) =>
-        await commands.LogActivityAsync(id, request.Type!.Value, request.Note!, request.OccurredAt!.Value, cancellationToken) is { } entry
+        Guid id, LogActivityRequest request, ClaimsPrincipal user, IUserDirectory users, ILeadCommands commands,
+        CancellationToken cancellationToken)
+    {
+        var author = await users.EnsureAsync(user.ToUserIdentity(), cancellationToken);
+        return await commands.LogActivityAsync(
+                id, request.Type!.Value, request.Note!, request.OccurredAt!.Value, author, cancellationToken) is { } entry
             ? TypedResults.Created((string?)null, entry)
             : TypedResults.NotFound();
+    }
 }

@@ -1,0 +1,20 @@
+<main class="px-6 pt-6 pb-12">
+  <div
+    role="alert"
+    class="mx-auto max-w-[820px] rounded-panel border border-line bg-surface px-6 py-12 text-center"
+    data-state="sign-in-failed"
+  >
+    <h1 class="mb-2 text-lg font-semibold">Sign-in didn't complete</h1>
+    <p class="mb-6 text-muted">
+      The sign-in couldn't be confirmed. Check that this device's date and time are correct, then
+      try again.
+    </p>
+    <button
+      type="button"
+      class="rounded-control bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover"
+      (click)="signIn()"
+    >
+      Sign in again
+    </button>
+  </div>
+</main>

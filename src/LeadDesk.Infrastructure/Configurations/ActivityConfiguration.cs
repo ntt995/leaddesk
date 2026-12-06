@@ -1,5 +1,6 @@
 using LeadDesk.Domain.Activities;
 using LeadDesk.Domain.Leads;
+using LeadDesk.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -15,6 +16,12 @@ internal sealed class ActivityConfiguration : IEntityTypeConfiguration<Activity>
         builder.HasOne<Lead>()
             .WithMany()
             .HasForeignKey(activity => activity.LeadId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // The author. EF indexes the foreign key.
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(activity => activity.CreatedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.Property(activity => activity.Type).HasConversion<string>().IsRequired();

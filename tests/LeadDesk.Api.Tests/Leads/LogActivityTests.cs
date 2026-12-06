@@ -23,13 +23,13 @@ public sealed class LogActivityTests(LeadDeskApiFactory factory)
 
     private async Task<HttpResponseMessage> PostAsync(Guid leadId, object body)
     {
-        using var client = factory.CreateClient();
+        using var client = factory.CreateClientAs();
         return await client.PostAsJsonAsync($"/api/leads/{leadId}/activities", body);
     }
 
     private async Task<HttpResponseMessage> PostRawAsync(Guid leadId, string json)
     {
-        using var client = factory.CreateClient();
+        using var client = factory.CreateClientAs();
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
         return await client.PostAsync($"/api/leads/{leadId}/activities", content);
     }
@@ -73,18 +73,45 @@ public sealed class LogActivityTests(LeadDeskApiFactory factory)
         Assert.Null(response.Headers.Location);
         var item = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         Assert.Equal(
-            ["id", "note", "occurredAt", "type"],
+            ["authorName", "id", "note", "occurredAt", "type"],
             item.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("Maya Chen", item.GetProperty("authorName").GetString());
         Assert.Equal("Email", item.GetProperty("type").GetString());
         Assert.Equal("Sent the price guide.", item.GetProperty("note").GetString());
         var returned = item.GetProperty("occurredAt").GetDateTimeOffset();
         Assert.Equal(TimeSpan.Zero, returned.Offset);
         Assert.Equal(occurredAt, returned);
 
-        using var client = factory.CreateClient();
+        using var client = factory.CreateClientAs();
         var log = JsonDocument.Parse(await client.GetStringAsync($"/api/leads/{lead.Id}/activities")).RootElement;
         var listed = Assert.Single(log.GetProperty("items").EnumerateArray());
         Assert.Equal(item.GetProperty("id").GetString(), listed.GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task Takes_the_author_from_the_token_and_ignores_one_in_the_body()
+    {
+        var lead = NewLead("author");
+        await factory.ResetAsync(lead);
+        var bodyUser = Guid.CreateVersion7();
+
+        using var client = factory.CreateClientAs(TestUser.Leo);
+        var response = await client.PostAsJsonAsync($"/api/leads/{lead.Id}/activities", new
+        {
+            type = "Call",
+            note = "Called back.",
+            occurredAt = Now,
+            createdByUserId = bodyUser,
+            authorName = "Someone else",
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var item = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("Leo Martins", item.GetProperty("authorName").GetString());
+        var stored = await QueryAsync(db => db.Activities.AsNoTracking().SingleAsync());
+        var leo = await QueryAsync(db => db.Users.AsNoTracking().SingleAsync(user => user.Subject == "kc-leo"));
+        Assert.Equal(leo.Id, stored.CreatedByUserId);
+        Assert.NotEqual(bodyUser, stored.CreatedByUserId);
     }
 
     [Fact]
@@ -199,6 +226,7 @@ public sealed class LogActivityTests(LeadDeskApiFactory factory)
         var lead = NewLead("throwing");
         await factory.ResetAsync(lead);
         using var client = throwing.CreateClient();
+        client.DefaultRequestHeaders.Authorization = LeadDeskApiFactory.Bearer(LeadDeskApiFactory.CreateToken(TestUser.Maya));
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
 
         var response = await client.PostAsync($"/api/leads/{lead.Id}/activities", content);

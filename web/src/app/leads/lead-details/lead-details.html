@@ -178,6 +178,7 @@
                     <div class="flex flex-wrap items-baseline gap-2 text-sm">
                       <span class="font-semibold">{{ entry.type }}</span>
                       <span class="text-muted">
+                        <span data-author>{{ entry.authorName }}</span> ·
                         <time class="tabular-nums" [attr.datetime]="entry.occurredAt.iso">{{
                           entry.occurredAt.relative
                         }}</time>

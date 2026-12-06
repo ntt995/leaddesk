@@ -12,12 +12,21 @@ public class Activity
     public DateTimeOffset OccurredAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>The signed-in user who logged it; always from the access token, never from the request body.</summary>
+    public Guid CreatedByUserId { get; private set; }
+
     private Activity()
     {
     }
 
-    public static Activity Record(Guid leadId, ActivityType type, string note, DateTimeOffset occurredAt, DateTimeOffset now)
+    public static Activity Record(
+        Guid leadId, ActivityType type, string note, DateTimeOffset occurredAt, Guid createdByUserId, DateTimeOffset now)
     {
+        if (createdByUserId == Guid.Empty)
+        {
+            throw new ArgumentException("An activity needs the user who logged it.", nameof(createdByUserId));
+        }
+
         if (!Enum.IsDefined(type))
         {
             throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown activity type.");
@@ -39,6 +48,7 @@ public class Activity
             // Npgsql writes only offset-0 values to timestamptz.
             OccurredAt = occurredAt.ToUniversalTime(),
             CreatedAt = now,
+            CreatedByUserId = createdByUserId,
         };
     }
 }

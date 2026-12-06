@@ -32,6 +32,10 @@ namespace LeadDesk.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
                     b.Property<Guid>("LeadId")
                         .HasColumnType("uuid")
                         .HasColumnName("lead_id");
@@ -52,6 +56,9 @@ namespace LeadDesk.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_activities");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_activities_created_by_user_id");
 
                     b.HasIndex("LeadId", "OccurredAt")
                         .HasDatabaseName("ix_activities_lead_id_occurred_at");
@@ -130,8 +137,45 @@ namespace LeadDesk.Infrastructure.Migrations
                     b.ToTable("leads", (string)null);
                 });
 
+            modelBuilder.Entity("LeadDesk.Domain.Users.User", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.HasKey("Id")
+                        .HasName("pk_users");
+
+                    b.HasIndex("Subject")
+                        .IsUnique()
+                        .HasDatabaseName("ix_users_subject");
+
+                    b.ToTable("users", (string)null);
+                });
+
             modelBuilder.Entity("LeadDesk.Domain.Activities.Activity", b =>
                 {
+                    b.HasOne("LeadDesk.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_activities_users_created_by_user_id");
+
                     b.HasOne("LeadDesk.Domain.Leads.Lead", null)
                         .WithMany()
                         .HasForeignKey("LeadId")

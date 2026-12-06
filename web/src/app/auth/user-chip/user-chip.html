@@ -1,0 +1,19 @@
+@if (me.hasValue()) {
+  <span class="flex items-center gap-2 text-sm text-muted" data-user>
+    <span
+      aria-hidden="true"
+      class="grid size-7 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent"
+      >{{ initials() }}</span
+    >
+    {{ me.value().displayName }}
+  </span>
+}
+@if (me.hasValue() || me.error()) {
+  <button
+    type="button"
+    class="rounded-control border border-line px-3 py-1 text-sm font-semibold text-muted hover:border-line-strong hover:text-ink"
+    (click)="signOut()"
+  >
+    Sign out
+  </button>
+}

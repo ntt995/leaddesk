@@ -1,0 +1,17 @@
+# Local development only. For now this runs only the identity provider;
+# Feature 9 (one-command local run) adds web, api, db and simulator.
+name: leaddesk
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev --import-realm
+    environment:
+      # DEMO-ONLY admin credentials for local development. Never reuse them anywhere else.
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8080:8080"
+    volumes:
+      # Imported on first start only; to re-import, recreate the container.
+      - ./keycloak/leaddesk-realm.json:/opt/keycloak/data/import/leaddesk-realm.json:ro
