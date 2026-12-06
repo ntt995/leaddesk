@@ -25,6 +25,17 @@
             <a routerLink="/leads" class="text-accent underline underline-offset-2">inbox</a>.
           </p>
         </div>
+      } @else if (denied()) {
+        <div
+          role="alert"
+          class="rounded-panel border border-line bg-surface px-6 py-12 text-center"
+          data-state="denied"
+        >
+          <h1 class="mb-2 text-lg font-semibold">You don't have access to leads</h1>
+          <p class="text-muted">
+            Your account has no LeadDesk role that allows reading leads. Ask whoever manages LeadDesk sign-ins to add one.
+          </p>
+        </div>
       } @else if (lead.error()) {
         <div
           role="alert"
@@ -133,7 +144,9 @@
             <span class="text-xs text-faint">Newest first</span>
           </div>
 
-          <app-activity-form [leadId]="id()" (saved)="onActivitySaved($event)" />
+          @if (canLog()) {
+            <app-activity-form [leadId]="id()" (saved)="onActivitySaved($event)" />
+          }
 
           @if (activities.error()) {
             <div role="alert" class="py-6 text-center" data-state="activities-error">

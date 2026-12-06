@@ -28,7 +28,7 @@ describe('App', () => {
     TestBed.tick();
     TestBed.inject(HttpTestingController)
       .expectOne('/api/me')
-      .flush({ id: 'u1', displayName: 'Maya Chen', email: null });
+      .flush({ id: 'u1', displayName: 'Maya Chen', email: null, permissions: ['leads:read'] });
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
 

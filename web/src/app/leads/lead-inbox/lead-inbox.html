@@ -9,7 +9,14 @@
   </div>
 
   <section class="rounded-panel border border-line bg-surface shadow-xs">
-    @if (inbox.error()) {
+    @if (denied()) {
+      <div role="alert" class="mx-auto max-w-md px-6 py-12 text-center" data-state="denied">
+        <h2 class="mb-2 text-lg font-semibold">You don't have access to leads</h2>
+        <p class="text-muted">
+          Your account has no LeadDesk role that allows reading leads. Ask whoever manages LeadDesk sign-ins to add one.
+        </p>
+      </div>
+    } @else if (inbox.error()) {
       <div role="alert" class="mx-auto max-w-md px-6 py-12 text-center" data-state="error">
         <h2 class="mb-2 text-lg font-semibold">The inbox couldn't load</h2>
         <p class="mb-6 text-muted">

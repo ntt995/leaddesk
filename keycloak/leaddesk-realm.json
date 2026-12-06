@@ -16,14 +16,26 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://localhost:4200/*"],
-      "webOrigins": ["http://localhost:4200"],
+      "redirectUris": [
+        "http://localhost:4200/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "http://localhost:4200/*"
       },
-      "defaultClientScopes": ["basic", "profile", "email", "web-origins", "acr"],
-      "optionalClientScopes": ["offline_access"],
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "web-origins",
+        "acr"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ],
       "protocolMappers": [
         {
           "name": "leaddesk-api audience",
@@ -36,12 +48,28 @@
             "id.token.claim": "false",
             "introspection.token.claim": "true"
           }
+        },
+        {
+          "name": "realm roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
         }
       ]
     }
   ],
   "users": [
     {
+      "id": "6f1c2a8e-3b4d-4e5f-9a10-1b2c3d4e5f60",
       "username": "maya.chen",
       "enabled": true,
       "emailVerified": true,
@@ -49,9 +77,19 @@
       "lastName": "Chen",
       "email": "maya.chen@example.com",
       "requiredActions": [],
-      "credentials": [{ "type": "password", "value": "demo", "temporary": false }]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "salesperson"
+      ]
     },
     {
+      "id": "7a2d3b9f-4c5e-4f60-8b21-2c3d4e5f6071",
       "username": "leo.martins",
       "enabled": true,
       "emailVerified": true,
@@ -59,7 +97,52 @@
       "lastName": "Martins",
       "email": "leo.martins@example.com",
       "requiredActions": [],
-      "credentials": [{ "type": "password", "value": "demo", "temporary": false }]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "sales-manager"
+      ]
+    },
+    {
+      "id": "8b3e4ca0-5d6f-4071-9c32-3d4e5f607182",
+      "username": "olivia.reed",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Olivia",
+      "lastName": "Reed",
+      "email": "olivia.reed@example.com",
+      "requiredActions": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "clinic-owner"
+      ]
     }
-  ]
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "salesperson",
+        "description": "Works the inbox: reads leads and logs activities."
+      },
+      {
+        "name": "sales-manager",
+        "description": "Salesperson access; later also assigns leads."
+      },
+      {
+        "name": "clinic-owner",
+        "description": "Read-only overview of leads and their activity."
+      }
+    ]
+  }
 }

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using LeadDesk.Api.Auth;
 using LeadDesk.Application.Users;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -15,8 +16,14 @@ public static class MeEndpoints
         return app;
     }
 
-    /// <summary>The signed-in user; the first call creates their LeadDesk record.</summary>
-    private static async Task<Ok<CurrentUser>> GetCurrentUserAsync(
-        ClaimsPrincipal user, IUserDirectory users, CancellationToken cancellationToken) =>
-        TypedResults.Ok(await users.EnsureAsync(user.ToUserIdentity(), cancellationToken));
+    /// <summary>The signed-in user and what they may do; the first call creates their LeadDesk record.</summary>
+    private static async Task<Ok<MeResponse>> GetCurrentUserAsync(
+        ClaimsPrincipal user, IUserDirectory users, CancellationToken cancellationToken)
+    {
+        var current = await users.EnsureAsync(user.ToUserIdentity(), cancellationToken);
+        return TypedResults.Ok(new MeResponse(current.Id, current.DisplayName, current.Email, Permissions.Of(user)));
+    }
 }
+
+/// <summary>Body of <c>GET /api/me</c>.</summary>
+public sealed record MeResponse(Guid Id, string DisplayName, string? Email, IReadOnlyList<string> Permissions);

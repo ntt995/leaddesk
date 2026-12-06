@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LeadDesk.Api.Auth;
 using LeadDesk.Api.Endpoints;
 using LeadDesk.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -31,6 +32,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
         // Keep OIDC claim names (sub, name, email) instead of the legacy SOAP claim URIs.
         options.MapInboundClaims = false;
+        options.TokenValidationParameters.NameClaimType = "name";
+        options.TokenValidationParameters.RoleClaimType = Permissions.RoleClaimType;
         options.Events = new JwtBearerEvents
         {
             // Every LeadDesk user is keyed by sub; a token without it is not a sign-in.
@@ -45,7 +48,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             },
         };
     });
-builder.Services.AddAuthorization();
+// One policy per permission; the role-to-permission map lives only in Permissions.
+var authorization = builder.Services.AddAuthorizationBuilder();
+foreach (var permission in Permissions.All)
+{
+    authorization.AddPolicy(permission, policy => policy
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context => Permissions.Of(context.User).Contains(permission)));
+}
 
 var app = builder.Build();
 

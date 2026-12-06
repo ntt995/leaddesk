@@ -27,6 +27,7 @@ import {
   NOTE_MAX_LENGTH,
 } from '../leads-api';
 import { toDateTimeLocal } from '../../shared/format-date';
+import { isForbidden } from '../../shared/http-errors';
 
 const notBlank = (control: AbstractControl<string>): ValidationErrors | null =>
   control.value.trim() ? null : { blank: true };
@@ -67,6 +68,8 @@ export class ActivityForm {
   protected readonly submitted = signal(false);
   protected readonly saving = signal(false);
   protected readonly failed = signal(false);
+  /** The save failed with 403: retrying cannot help. */
+  protected readonly denied = signal(false);
   protected readonly justSaved = signal(false);
 
   constructor() {
@@ -85,6 +88,7 @@ export class ActivityForm {
     if (this.saving()) return;
     this.submitted.set(true);
     this.failed.set(false);
+    this.denied.set(false);
     this.justSaved.set(false);
 
     const { occurredAt, note } = this.form.controls;
@@ -116,11 +120,12 @@ export class ActivityForm {
           this.restoreFocus();
           this.saved.emit(entry);
         },
-        error: () => {
+        error: (error: unknown) => {
           this.request = undefined;
           this.saving.set(false);
           this.form.enable();
           this.failed.set(true);
+          this.denied.set(isForbidden(error));
           this.restoreFocus();
         },
       });
@@ -142,6 +147,7 @@ export class ActivityForm {
     this.submitted.set(false);
     this.saving.set(false);
     this.failed.set(false);
+    this.denied.set(false);
     this.justSaved.set(false);
   }
 }

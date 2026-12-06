@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using LeadDesk.Api.Auth;
 using LeadDesk.Application.Leads;
 using LeadDesk.Application.Users;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -11,10 +12,15 @@ public static class LeadEndpoints
     {
         var leads = app.MapGroup("/api/leads").WithTags("Leads").RequireAuthorization();
 
-        leads.MapGet("/", ListInboxAsync).WithName("ListLeads");
-        leads.MapGet("/{id:guid}", GetLeadAsync).WithName("GetLead");
-        leads.MapGet("/{id:guid}/activities", ListActivitiesAsync).WithName("ListLeadActivities");
-        leads.MapPost("/{id:guid}/activities", LogActivityAsync).WithName("LogLeadActivity").ProducesValidationProblem();
+        leads.MapGet("/", ListInboxAsync).WithName("ListLeads")
+            .RequireAuthorization(Permissions.LeadsRead);
+        leads.MapGet("/{id:guid}", GetLeadAsync).WithName("GetLead")
+            .RequireAuthorization(Permissions.LeadsRead);
+        leads.MapGet("/{id:guid}/activities", ListActivitiesAsync).WithName("ListLeadActivities")
+            .RequireAuthorization(Permissions.LeadsRead);
+        leads.MapPost("/{id:guid}/activities", LogActivityAsync).WithName("LogLeadActivity")
+            .RequireAuthorization(Permissions.ActivitiesLog)
+            .ProducesValidationProblem();
 
         return app;
     }

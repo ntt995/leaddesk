@@ -3,13 +3,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { of } from 'rxjs';
-import { CurrentUser } from '../me-api';
+import { CurrentUser } from '../current-user';
 import { UserChip, initialsOf } from './user-chip';
 
 const maya: CurrentUser = {
   id: '0193a6b2-0000-7000-8000-0000000000u1',
   displayName: 'Maya Chen',
   email: 'maya.chen@example.com',
+  permissions: ['activities:log', 'leads:read'],
 };
 
 describe('UserChip', () => {

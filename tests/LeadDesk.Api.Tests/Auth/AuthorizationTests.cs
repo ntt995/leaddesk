@@ -1,0 +1,114 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using LeadDesk.Domain.Leads;
+using LeadDesk.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LeadDesk.Api.Tests.Auth;
+
+/// <summary>401 without a token is covered by AuthenticationTests; this is the 403/200 matrix by role.</summary>
+[Collection(ApiCollection.Name)]
+public sealed class AuthorizationTests(LeadDeskApiFactory factory)
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 5, 10, 0, 0, TimeSpan.Zero);
+
+    private static readonly TestUser UnknownRole =
+        new("kc-unknown", "Uma Known", "uma@example.com", RoleList: ["unknown-role"]);
+
+    private static readonly (string Method, string Route)[] LeadRoutes =
+    [
+        ("GET", "/api/leads"),
+        ("GET", "/api/leads/{id}"),
+        ("GET", "/api/leads/{id}/activities"),
+        ("POST", "/api/leads/{id}/activities"),
+    ];
+
+    private static TestUser UserNamed(string who) => who switch
+    {
+        "maya" => TestUser.Maya,
+        "leo" => TestUser.Leo,
+        "olivia" => TestUser.Olivia,
+        "none" => TestUser.NoRole,
+        "unknown" => UnknownRole,
+        _ => throw new ArgumentOutOfRangeException(nameof(who)),
+    };
+
+    /// <summary>Every lead route for every user, with the expected status.</summary>
+    public static TheoryData<string, string, string, int> Matrix
+    {
+        get
+        {
+            var data = new TheoryData<string, string, string, int>();
+            foreach (var (method, route) in LeadRoutes)
+            {
+                var allowed = method == "POST" ? 201 : 200;
+                data.Add("maya", method, route, allowed);
+                data.Add("leo", method, route, allowed);
+                data.Add("olivia", method, route, method == "POST" ? 403 : 200);
+                data.Add("none", method, route, 403);
+                data.Add("unknown", method, route, 403);
+            }
+
+            return data;
+        }
+    }
+
+    private async Task<T> QueryAsync<T>(Func<LeadDeskDbContext, Task<T>> query)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<LeadDeskDbContext>());
+    }
+
+    [Theory]
+    [MemberData(nameof(Matrix))]
+    public async Task Each_route_requires_its_permission(string who, string method, string route, int expected)
+    {
+        var lead = Lead.Receive("authz-1", "test", "Lead authz", "+1 555 0100", "authz@example.com",
+            "Teeth whitening", null, Now.AddDays(-1), Now);
+        await factory.ResetAsync(lead);
+
+        using var client = factory.CreateClientAs(UserNamed(who));
+        using var request = new HttpRequestMessage(new HttpMethod(method), route.Replace("{id}", lead.Id.ToString()));
+        if (method == "POST") request.Content = JsonContent.Create(new { type = "Call", note = "Called.", occurredAt = Now });
+        var response = await client.SendAsync(request);
+
+        Assert.Equal((HttpStatusCode)expected, response.StatusCode);
+        if (expected == 403)
+        {
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+            Assert.Equal(403, body.GetProperty("status").GetInt32());
+            // Refused before the endpoint runs: nothing is written.
+            Assert.Equal(0, await QueryAsync(db => db.Activities.CountAsync()));
+            Assert.Equal(0, await QueryAsync(db => db.Users.CountAsync()));
+        }
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("unknown")]
+    public async Task A_signed_in_user_without_a_LeadDesk_role_still_gets_me(string who)
+    {
+        await factory.ResetAsync();
+        using var client = factory.CreateClientAs(UserNamed(who));
+
+        var response = await client.GetAsync("/api/me");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var me = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        Assert.Empty(me.GetProperty("permissions").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_reader_still_gets_404_for_an_unknown_lead()
+    {
+        await factory.ResetAsync();
+        using var client = factory.CreateClientAs(TestUser.Olivia);
+
+        var response = await client.GetAsync($"/api/leads/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+}

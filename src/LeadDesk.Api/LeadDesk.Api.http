@@ -4,6 +4,8 @@
 # token from the browser (devtools > Application > Session storage), or from any /api request's
 # Authorization header, and paste it here. Tokens expire after a few minutes.
 @token = paste-an-access-token-here
+# The token's roles decide access: maya.chen (salesperson) may log activities; olivia.reed
+# (clinic owner) only reads, so her token gets 403 on the POST below.
 
 GET {{LeadDesk.Api_HostAddress}}/api/leads
 Accept: application/json

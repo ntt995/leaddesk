@@ -97,6 +97,18 @@ describe('LeadInbox', () => {
     expect(element.querySelector('table')).toBeNull();
   });
 
+  it('shows the no-access state, without Retry, when reading leads is forbidden', async () => {
+    const { fixture, element } = await render();
+    http.expectOne('/api/leads').flush(null, { status: 403, statusText: 'Forbidden' });
+    await settle(fixture);
+
+    const denied = element.querySelector('[data-state="denied"]');
+    expect(denied?.getAttribute('role')).toBe('alert');
+    expect(denied?.textContent).toContain("You don't have access to leads");
+    expect(denied?.querySelector('button')).toBeNull();
+    expect(element.querySelector('[data-state="error"]')).toBeNull();
+  });
+
   it('shows the error state and retries on request', async () => {
     const { fixture, element } = await render();
     http.expectOne('/api/leads').flush('boom', { status: 500, statusText: 'Server Error' });

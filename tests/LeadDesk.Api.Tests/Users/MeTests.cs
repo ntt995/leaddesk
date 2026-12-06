@@ -34,7 +34,9 @@ public sealed class MeTests(LeadDeskApiFactory factory)
 
         var me = await GetMeAsync(TestUser.Maya);
 
-        Assert.Equal(["displayName", "email", "id"], me.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["displayName", "email", "id", "permissions"],
+            me.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal("Maya Chen", me.GetProperty("displayName").GetString());
         Assert.Equal("maya.chen@example.com", me.GetProperty("email").GetString());
         var stored = Assert.Single(await UsersAsync());
@@ -80,5 +82,31 @@ public sealed class MeTests(LeadDeskApiFactory factory)
 
         Assert.Single(results.Select(me => me.GetProperty("id").GetGuid()).Distinct());
         Assert.Single(await UsersAsync());
+    }
+
+    public static TheoryData<string, string[]> PermissionsByUser => new()
+    {
+        { "maya", ["activities:log", "leads:read"] },
+        { "leo", ["activities:log", "leads:read"] },
+        { "olivia", ["leads:read"] },
+        { "none", [] },
+    };
+
+    [Theory]
+    [MemberData(nameof(PermissionsByUser))]
+    public async Task Returns_the_permissions_the_users_roles_grant(string who, string[] expected)
+    {
+        await factory.ResetAsync();
+        var user = who switch
+        {
+            "maya" => TestUser.Maya,
+            "leo" => TestUser.Leo,
+            "olivia" => TestUser.Olivia,
+            _ => TestUser.NoRole,
+        };
+
+        var me = await GetMeAsync(user);
+
+        Assert.Equal(expected, me.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
     }
 }

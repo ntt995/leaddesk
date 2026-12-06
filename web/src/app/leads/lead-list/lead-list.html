@@ -7,7 +7,12 @@
   }
 </div>
 
-@if (inbox.error()) {
+@if (denied()) {
+  <div role="alert" class="px-5 py-8 text-center" data-state="denied">
+    <p class="mb-1 font-semibold">You don't have access to leads</p>
+    <p class="text-muted">Your account can't read leads.</p>
+  </div>
+} @else if (inbox.error()) {
   <div role="alert" class="px-5 py-8 text-center" data-state="error">
     <p class="mb-4 text-muted">The inbox couldn't load.</p>
     <button

@@ -15,7 +15,11 @@
       <span aria-hidden="true" class="font-semibold">!</span>
       <p>
         <strong class="block">This activity wasn't saved.</strong>
-        Your note is still here. Check your connection and try again.
+        @if (denied()) {
+          Your account isn't allowed to log activities.
+        } @else {
+          Your note is still here. Check your connection and try again.
+        }
       </p>
     </div>
   }
@@ -92,7 +96,7 @@
           class="size-3.5 animate-spin rounded-full border-2 border-accent-ink border-r-transparent"
         ></span>
       }
-      {{ failed() ? 'Try again' : 'Save activity' }}
+      {{ failed() && !denied() ? 'Try again' : 'Save activity' }}
     </button>
   </div>
 </form>

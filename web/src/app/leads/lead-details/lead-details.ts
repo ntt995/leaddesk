@@ -6,6 +6,8 @@ import { ActivityLogEntry, LeadsApi } from '../leads-api';
 import { LeadList } from '../lead-list/lead-list';
 import { STATUS_BADGE } from '../status-badge';
 import { displayDate } from '../../shared/format-date';
+import { isForbidden } from '../../shared/http-errors';
+import { CurrentUserStore } from '../../auth/current-user';
 
 /** `/leads/:id`: the compact inbox beside one lead's details and activity log. */
 @Component({
@@ -26,6 +28,11 @@ export class LeadDetails {
     source: this.id,
     computation: () => null,
   });
+
+  private readonly currentUser = inject(CurrentUserStore);
+  /** The form is UX only; the API still answers 403 to anyone without the permission. */
+  protected readonly canLog = computed(() => this.currentUser.can('activities:log'));
+  protected readonly denied = computed(() => isForbidden(this.lead.error()));
 
   protected readonly notFound = computed(() => {
     const error = this.lead.error();

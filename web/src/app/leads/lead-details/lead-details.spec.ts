@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { ActivityLogEntry, LeadDetails as LeadDetailsDto } from '../leads-api';
+import { Permission } from '../../auth/current-user';
 import { LeadDetails } from './lead-details';
 
 const LEAD_ID = '0193a6b2-0000-7000-8000-000000000001';
@@ -46,7 +47,10 @@ describe('LeadDetails', () => {
 
   afterEach(() => http.verify());
 
-  function render(id = LEAD_ID) {
+  const ALL: Permission[] = ['activities:log', 'leads:read'];
+
+  /** Renders the page; `permissions` answers /api/me, or null leaves it pending. */
+  function render(id = LEAD_ID, permissions: Permission[] | null = ALL) {
     const fixture = TestBed.createComponent(LeadDetails);
     fixture.componentRef.setInput('id', id);
     // Not whenStable(): pending requests keep the app unstable until flushed.
@@ -54,7 +58,12 @@ describe('LeadDetails', () => {
     TestBed.tick();
     // The compact list pane loads the inbox; these tests are about the details pane.
     http.expectOne('/api/leads').flush({ items: [] });
+    if (permissions) flushMe(permissions);
     return { fixture, element: fixture.nativeElement as HTMLElement };
+  }
+
+  function flushMe(permissions: Permission[]) {
+    http.expectOne('/api/me').flush({ id: 'u1', displayName: 'Maya Chen', email: null, permissions });
   }
 
   async function settle(fixture: ComponentFixture<LeadDetails>) {
@@ -118,6 +127,56 @@ describe('LeadDetails', () => {
     expect(authors.map((author) => author.textContent?.trim())).toEqual(['Leo Martins', 'Maya Chen']);
     const firstMeta = authors[0].parentElement?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
     expect(firstMeta).toMatch(/^Leo Martins · now · /);
+  });
+
+  describe('permissions', () => {
+    const form = (element: HTMLElement) => element.querySelector('[data-form="activity"]');
+
+    it('shows the activity form to a user who may log activities', async () => {
+      const { fixture, element } = render(LEAD_ID, ALL);
+      detailsRequest().flush(leadDto());
+      activitiesRequest().flush({ items: [] });
+      await settle(fixture);
+
+      expect(form(element)).not.toBeNull();
+    });
+
+    it('shows the log without the form to a read-only user', async () => {
+      const { fixture, element } = render(LEAD_ID, ['leads:read']);
+      detailsRequest().flush(leadDto());
+      activitiesRequest().flush({ items: [entry({ note: 'Left a voicemail.' })] });
+      await settle(fixture);
+
+      expect(form(element)).toBeNull();
+      expect(element.querySelector('ol li p')?.textContent?.trim()).toBe('Left a voicemail.');
+    });
+
+    it('does not show the form while the current user is still loading', async () => {
+      const { fixture, element } = render(LEAD_ID, null);
+      detailsRequest().flush(leadDto());
+      activitiesRequest().flush({ items: [] });
+      fixture.detectChanges();
+      TestBed.tick();
+
+      expect(form(element)).toBeNull();
+      flushMe(ALL);
+      await settle(fixture);
+      expect(form(element)).not.toBeNull();
+    });
+
+    it('shows the no-access state, without Retry, when reading the lead is forbidden', async () => {
+      const { fixture, element } = render();
+      detailsRequest().flush(null, { status: 403, statusText: 'Forbidden' });
+      activitiesRequest().flush(null, { status: 403, statusText: 'Forbidden' });
+      await settle(fixture);
+
+      const denied = element.querySelector('main [data-state="denied"]');
+      expect(denied?.getAttribute('role')).toBe('alert');
+      expect(denied?.textContent).toContain("You don't have access to leads");
+      expect(denied?.querySelector('button')).toBeNull();
+      expect(element.querySelector('main [data-state="error"]')).toBeNull();
+      expect(element.querySelector('[data-section="activity"]')).toBeNull();
+    });
   });
 
   it('omits the enquiry message when there is none', async () => {

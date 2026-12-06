@@ -63,6 +63,7 @@ public sealed class LeadDeskApiFactory : WebApplicationFactory<Program>, IAsyncL
         if (user.Name is not null) claims["name"] = user.Name;
         if (user.PreferredUsername is not null) claims["preferred_username"] = user.PreferredUsername;
         if (user.Email is not null) claims["email"] = user.Email;
+        if (user.Roles.Length > 0) claims["roles"] = user.Roles;
 
         var now = DateTime.UtcNow;
         var descriptor = new SecurityTokenDescriptor
@@ -119,10 +120,19 @@ public sealed class LeadDeskApiFactory : WebApplicationFactory<Program>, IAsyncL
 }
 
 /// <summary>The claims a test token carries; null leaves a claim out.</summary>
-public sealed record TestUser(string? Subject, string? Name, string? Email, string? PreferredUsername = null)
+public sealed record TestUser(
+    string? Subject, string? Name, string? Email, string? PreferredUsername = null, string[]? RoleList = null)
 {
-    public static readonly TestUser Maya = new("kc-maya", "Maya Chen", "maya.chen@example.com", "maya.chen");
-    public static readonly TestUser Leo = new("kc-leo", "Leo Martins", "leo.martins@example.com", "leo.martins");
+    public string[] Roles => RoleList ?? [];
+
+    public static readonly TestUser Maya =
+        new("kc-maya", "Maya Chen", "maya.chen@example.com", "maya.chen", ["salesperson"]);
+    public static readonly TestUser Leo =
+        new("kc-leo", "Leo Martins", "leo.martins@example.com", "leo.martins", ["sales-manager"]);
+    public static readonly TestUser Olivia =
+        new("kc-olivia", "Olivia Reed", "olivia.reed@example.com", "olivia.reed", ["clinic-owner"]);
+    public static readonly TestUser NoRole =
+        new("kc-norole", "Nadia Noble", "nadia.noble@example.com", "nadia.noble");
 }
 
 [CollectionDefinition(Name)]

@@ -1,6 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
-import { MeApi } from '../me-api';
+import { CurrentUserStore } from '../current-user';
 
 /** "Maya Chen" → "MC"; a single word gives one letter. */
 export function initialsOf(name: string): string {
@@ -18,7 +18,7 @@ export function initialsOf(name: string): string {
 })
 export class UserChip {
   private readonly oidc = inject(OidcSecurityService);
-  protected readonly me = inject(MeApi).me();
+  protected readonly me = inject(CurrentUserStore).me;
   protected readonly initials = computed(() =>
     this.me.hasValue() ? initialsOf(this.me.value().displayName) : '',
   );

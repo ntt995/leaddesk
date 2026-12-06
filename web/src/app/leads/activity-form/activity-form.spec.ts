@@ -177,6 +177,22 @@ describe('ActivityForm', () => {
     expect(status()).toBe('Activity saved');
   });
 
+  it('says the account may not log, keeps the note, and does not offer Try again on a 403', async () => {
+    type(note(), 'Called back.');
+    await submit();
+
+    postRequest().flush(null, { status: 403, statusText: 'Forbidden' });
+    await settle();
+
+    expect(emitted).toEqual([]);
+    const alert = element.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alert).toContain("This activity wasn't saved.");
+    expect(alert).toContain("Your account isn't allowed to log activities.");
+    expect(alert).not.toContain('Check your connection');
+    expect(note().value).toBe('Called back.');
+    expect(button().textContent?.trim()).toBe('Save activity');
+  });
+
   it('keeps the note and offers Try again when the save fails', async () => {
     type(note(), 'Called back.');
     await submit();

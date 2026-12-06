@@ -3,6 +3,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { LeadsApi } from '../leads-api';
 import { STATUS_BADGE } from '../status-badge';
 import { displayDate } from '../../shared/format-date';
+import { isForbidden } from '../../shared/http-errors';
 
 /** Compact inbox list for the list pane beside a lead's details. */
 @Component({
@@ -14,6 +15,7 @@ import { displayDate } from '../../shared/format-date';
 export class LeadList {
   protected readonly inbox = inject(LeadsApi).inbox();
   protected readonly statusBadge = STATUS_BADGE;
+  protected readonly denied = computed(() => isForbidden(this.inbox.error()));
 
   protected readonly rows = computed(() => {
     if (!this.inbox.hasValue()) return [];

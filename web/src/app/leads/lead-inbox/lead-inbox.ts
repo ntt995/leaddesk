@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { InboxLead, LeadsApi } from '../leads-api';
 import { STATUS_BADGE } from '../status-badge';
 import { DisplayDate, displayDate } from '../../shared/format-date';
+import { isForbidden } from '../../shared/http-errors';
 
 interface InboxRow extends Omit<InboxLead, 'receivedAt' | 'lastActivityAt'> {
   receivedAt: DisplayDate;
@@ -17,6 +18,8 @@ interface InboxRow extends Omit<InboxLead, 'receivedAt' | 'lastActivityAt'> {
 export class LeadInbox {
   protected readonly inbox = inject(LeadsApi).inbox();
   protected readonly statusBadge = STATUS_BADGE;
+  /** The API refused: no Retry, it would be refused again. */
+  protected readonly denied = computed(() => isForbidden(this.inbox.error()));
 
   protected readonly rows = computed<InboxRow[]>(() => {
     if (!this.inbox.hasValue()) return [];
