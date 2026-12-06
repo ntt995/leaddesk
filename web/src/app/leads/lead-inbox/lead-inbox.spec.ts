@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { InboxLead } from '../leads-api';
 import { LeadInbox } from './lead-inbox';
@@ -22,7 +23,7 @@ describe('LeadInbox', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [LeadInbox],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
   });
@@ -71,6 +72,20 @@ describe('LeadInbox', () => {
     expect(rows[0].textContent).toContain('No activity yet');
     expect(rows[1].textContent).toContain('Contacted');
     expect(rows[0].querySelector('time')?.getAttribute('datetime')).toBeTruthy();
+  });
+
+  it('links each lead name to its details page', async () => {
+    const { fixture, element } = await render();
+    const first = lead({ fullName: 'Amelia Hart' });
+    const second = lead({ fullName: 'Priya Raman' });
+    http.expectOne('/api/leads').flush({ items: [first, second] });
+    await settle(fixture);
+
+    const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('tbody td:first-child a'));
+    expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
+      ['Amelia Hart', `/leads/${first.id}`],
+      ['Priya Raman', `/leads/${second.id}`],
+    ]);
   });
 
   it('shows the empty state when there are no leads', async () => {

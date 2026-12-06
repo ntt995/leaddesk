@@ -1,0 +1,193 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { ActivityLogEntry, LeadDetails as LeadDetailsDto } from '../leads-api';
+import { LeadDetails } from './lead-details';
+
+const LEAD_ID = '0193a6b2-0000-7000-8000-000000000001';
+
+const leadDto = (overrides: Partial<LeadDetailsDto> = {}): LeadDetailsDto => ({
+  id: LEAD_ID,
+  externalRef: 'BK-20931',
+  source: 'booking',
+  fullName: 'Priya Raman',
+  phone: '+1 555 0163',
+  email: 'priya.raman@example.com',
+  serviceInterest: 'Dental implant',
+  message: 'Weekday mornings suit me best.',
+  status: 'Contacted',
+  receivedAt: new Date().toISOString(),
+  lastActivityAt: null,
+  ...overrides,
+});
+
+const entry = (overrides: Partial<ActivityLogEntry>): ActivityLogEntry => ({
+  id: crypto.randomUUID(),
+  type: 'Call',
+  note: 'Left a voicemail.',
+  occurredAt: new Date().toISOString(),
+  ...overrides,
+});
+
+const serverError = { status: 500, statusText: 'Server Error' };
+
+describe('LeadDetails', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [LeadDetails],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  function render(id = LEAD_ID) {
+    const fixture = TestBed.createComponent(LeadDetails);
+    fixture.componentRef.setInput('id', id);
+    // Not whenStable(): pending requests keep the app unstable until flushed.
+    fixture.detectChanges();
+    TestBed.tick();
+    // The compact list pane loads the inbox; these tests are about the details pane.
+    http.expectOne('/api/leads').flush({ items: [] });
+    return { fixture, element: fixture.nativeElement as HTMLElement };
+  }
+
+  async function settle(fixture: ComponentFixture<LeadDetails>) {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  const detailsRequest = (id = LEAD_ID) => http.expectOne(`/api/leads/${id}`);
+  const activitiesRequest = (id = LEAD_ID) => http.expectOne(`/api/leads/${id}/activities`);
+
+  it('shows a loading state until the lead arrives', () => {
+    const { element } = render();
+
+    expect(element.querySelector('[data-state="loading"]')?.getAttribute('aria-busy')).toBe('true');
+    detailsRequest().flush(leadDto());
+    activitiesRequest().flush({ items: [] });
+  });
+
+  it('renders the lead details and the activity log in API order', async () => {
+    const { fixture, element } = render();
+    detailsRequest().flush(leadDto());
+    activitiesRequest().flush({
+      items: [
+        entry({ type: 'Call', note: 'Left a voicemail.' }),
+        entry({ type: 'Email', note: 'Sent the price guide.' }),
+      ],
+    });
+    await settle(fixture);
+
+    expect(element.querySelector('h1')?.textContent).toContain('Priya Raman');
+    const facts = element.querySelector('dl')?.textContent ?? '';
+    for (const text of [
+      '+1 555 0163',
+      'priya.raman@example.com',
+      'Dental implant',
+      'booking',
+      'BK-20931',
+      'No activity yet',
+    ]) {
+      expect(facts).toContain(text);
+    }
+    expect(element.querySelector('blockquote')?.textContent).toContain('Weekday mornings');
+
+    const entries = Array.from(element.querySelectorAll('ol li'));
+    expect(entries.map((li) => li.querySelector('p')?.textContent?.trim())).toEqual([
+      'Left a voicemail.',
+      'Sent the price guide.',
+    ]);
+    expect(entries[0].querySelector('time')?.getAttribute('datetime')).toBeTruthy();
+  });
+
+  it('omits the enquiry message when there is none', async () => {
+    const { fixture, element } = render();
+    detailsRequest().flush(leadDto({ message: null }));
+    activitiesRequest().flush({ items: [] });
+    await settle(fixture);
+
+    expect(element.querySelector('[data-field="message"]')).toBeNull();
+  });
+
+  it('shows the empty activity state', async () => {
+    const { fixture, element } = render();
+    detailsRequest().flush(leadDto());
+    activitiesRequest().flush({ items: [] });
+    await settle(fixture);
+
+    expect(element.querySelector('[data-state="activities-empty"]')?.textContent).toContain(
+      'No activities yet',
+    );
+  });
+
+  it('shows not found, and no activity section, when the lead does not exist', async () => {
+    const { fixture, element } = render();
+    detailsRequest().flush(null, { status: 404, statusText: 'Not Found' });
+    activitiesRequest().flush(null, { status: 404, statusText: 'Not Found' });
+    await settle(fixture);
+
+    expect(element.querySelector('[data-state="not-found"]')?.textContent).toContain(
+      "This lead doesn't exist",
+    );
+    expect(element.querySelector('[data-state="error"]')).toBeNull();
+    expect(element.querySelector('[data-section="activity"]')).toBeNull();
+  });
+
+  it('shows an error when the lead fails to load and retries on request', async () => {
+    const { fixture, element } = render();
+    detailsRequest().flush('boom', serverError);
+    activitiesRequest().flush({ items: [] });
+    await settle(fixture);
+
+    const error = element.querySelector('[data-state="error"]');
+    expect(error?.getAttribute('role')).toBe('alert');
+    error?.querySelector('button')?.click();
+    TestBed.tick();
+    detailsRequest().flush(leadDto());
+    await settle(fixture);
+
+    expect(element.querySelector('[data-state="error"]')).toBeNull();
+    expect(element.querySelector('h1')?.textContent).toContain('Priya Raman');
+  });
+
+  it('shows an activity error beside the details and retries only the activities', async () => {
+    const { fixture, element } = render();
+    detailsRequest().flush(leadDto());
+    activitiesRequest().flush('boom', serverError);
+    await settle(fixture);
+
+    const error = element.querySelector('[data-state="activities-error"]');
+    expect(error?.getAttribute('role')).toBe('alert');
+    expect(element.querySelector('h1')?.textContent).toContain('Priya Raman');
+
+    error?.querySelector('button')?.click();
+    TestBed.tick();
+    activitiesRequest().flush({ items: [entry({ note: 'Booked a consultation.' })] });
+    await settle(fixture);
+
+    expect(element.querySelector('[data-state="activities-error"]')).toBeNull();
+    expect(element.querySelector('ol li p')?.textContent).toContain('Booked a consultation.');
+  });
+
+  it('requests the new lead when the id changes', async () => {
+    const { fixture, element } = render();
+    detailsRequest().flush(leadDto());
+    activitiesRequest().flush({ items: [] });
+    await settle(fixture);
+
+    const otherId = '0193a6b2-0000-7000-8000-000000000002';
+    fixture.componentRef.setInput('id', otherId);
+    fixture.detectChanges();
+    TestBed.tick();
+    detailsRequest(otherId).flush(leadDto({ id: otherId, fullName: 'Grace Liu' }));
+    activitiesRequest(otherId).flush({ items: [] });
+    await settle(fixture);
+
+    expect(element.querySelector('h1')?.textContent).toContain('Grace Liu');
+  });
+});

@@ -22,6 +22,43 @@ namespace LeadDesk.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("LeadDesk.Domain.Activities.Activity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("LeadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lead_id");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_activities");
+
+                    b.HasIndex("LeadId", "OccurredAt")
+                        .HasDatabaseName("ix_activities_lead_id_occurred_at");
+
+                    b.ToTable("activities", (string)null);
+                });
+
             modelBuilder.Entity("LeadDesk.Domain.Leads.Lead", b =>
                 {
                     b.Property<Guid>("Id")
@@ -91,6 +128,16 @@ namespace LeadDesk.Infrastructure.Migrations
                         .HasDatabaseName("ix_leads_external_ref");
 
                     b.ToTable("leads", (string)null);
+                });
+
+            modelBuilder.Entity("LeadDesk.Domain.Activities.Activity", b =>
+                {
+                    b.HasOne("LeadDesk.Domain.Leads.Lead", null)
+                        .WithMany()
+                        .HasForeignKey("LeadId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_activities_leads_lead_id");
                 });
 #pragma warning restore 612, 618
         }

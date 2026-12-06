@@ -31,8 +31,16 @@ public sealed class LeadDeskApiFactory : WebApplicationFactory<Program>, IAsyncL
     {
         await using var scope = Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LeadDeskDbContext>();
-        await db.Database.ExecuteSqlRawAsync("TRUNCATE TABLE leads");
+        await db.Database.ExecuteSqlRawAsync("TRUNCATE TABLE activities, leads");
         db.Leads.AddRange(leads);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task AddActivitiesAsync(params Domain.Activities.Activity[] activities)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LeadDeskDbContext>();
+        db.Activities.AddRange(activities);
         await db.SaveChangesAsync();
     }
 

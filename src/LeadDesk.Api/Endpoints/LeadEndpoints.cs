@@ -10,10 +10,24 @@ public static class LeadEndpoints
         var leads = app.MapGroup("/api/leads").WithTags("Leads");
 
         leads.MapGet("/", ListInboxAsync).WithName("ListLeads");
+        leads.MapGet("/{id:guid}", GetLeadAsync).WithName("GetLead");
+        leads.MapGet("/{id:guid}/activities", ListActivitiesAsync).WithName("ListLeadActivities");
 
         return app;
     }
 
     private static async Task<Ok<InboxResponse>> ListInboxAsync(ILeadQueries queries, CancellationToken cancellationToken) =>
         TypedResults.Ok(await queries.ListInboxAsync(cancellationToken));
+
+    private static async Task<Results<Ok<LeadDetails>, NotFound>> GetLeadAsync(
+        Guid id, ILeadQueries queries, CancellationToken cancellationToken) =>
+        await queries.GetDetailsAsync(id, cancellationToken) is { } lead
+            ? TypedResults.Ok(lead)
+            : TypedResults.NotFound();
+
+    private static async Task<Results<Ok<ActivityLogResponse>, NotFound>> ListActivitiesAsync(
+        Guid id, ILeadQueries queries, CancellationToken cancellationToken) =>
+        await queries.ListActivitiesAsync(id, cancellationToken) is { } log
+            ? TypedResults.Ok(log)
+            : TypedResults.NotFound();
 }

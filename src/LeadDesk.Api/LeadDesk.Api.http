@@ -1,6 +1,18 @@
 @LeadDesk.Api_HostAddress = http://localhost:5251
+@leadId = 00000000-0000-0000-0000-000000000000
 
 GET {{LeadDesk.Api_HostAddress}}/api/leads
+Accept: application/json
+
+###
+
+# Set @leadId to an id from the inbox response.
+GET {{LeadDesk.Api_HostAddress}}/api/leads/{{leadId}}
+Accept: application/json
+
+###
+
+GET {{LeadDesk.Api_HostAddress}}/api/leads/{{leadId}}/activities
 Accept: application/json
 
 ###

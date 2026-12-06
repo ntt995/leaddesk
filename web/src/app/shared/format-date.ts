@@ -29,3 +29,15 @@ export function exactDateTime(date: Date, locale?: string, timeZone?: string): s
     timeZone,
   }).format(date);
 }
+
+/** A timestamp ready for a `<time>` element: machine value plus relative and exact text. */
+export interface DisplayDate {
+  iso: string;
+  relative: string;
+  exact: string;
+}
+
+export function displayDate(iso: string, now: Date): DisplayDate {
+  const date = new Date(iso);
+  return { iso, relative: relativeTime(date, now), exact: exactDateTime(date) };
+}

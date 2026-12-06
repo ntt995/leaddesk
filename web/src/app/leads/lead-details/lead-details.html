@@ -1,0 +1,206 @@
+<div class="lg:grid lg:h-[calc(100dvh-3.5rem)] lg:grid-cols-[380px_1fr]">
+  <aside
+    aria-label="Inbox"
+    class="hidden min-h-0 border-r border-line bg-surface lg:flex lg:flex-col"
+  >
+    <app-lead-list />
+  </aside>
+
+  <main class="min-h-0 px-6 pt-6 pb-12 lg:overflow-y-auto">
+    <div class="mx-auto flex max-w-[820px] flex-col gap-5">
+      <a
+        routerLink="/leads"
+        class="self-start rounded-sm font-semibold text-muted hover:text-ink lg:hidden"
+        >← Inbox</a
+      >
+
+      @if (notFound()) {
+        <div
+          class="rounded-panel border border-line bg-surface px-6 py-12 text-center"
+          data-state="not-found"
+        >
+          <h1 class="mb-2 text-lg font-semibold">This lead doesn't exist or was removed</h1>
+          <p class="text-muted">
+            Check the link, or pick a lead from the
+            <a routerLink="/leads" class="text-accent underline underline-offset-2">inbox</a>.
+          </p>
+        </div>
+      } @else if (lead.error()) {
+        <div
+          role="alert"
+          class="rounded-panel border border-line bg-surface px-6 py-12 text-center"
+          data-state="error"
+        >
+          <h1 class="mb-2 text-lg font-semibold">This lead couldn't load</h1>
+          <p class="mb-6 text-muted">
+            Something went wrong while fetching it. Try again in a moment.
+          </p>
+          <button
+            type="button"
+            class="rounded-control bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover"
+            (click)="retryDetails()"
+          >
+            Retry
+          </button>
+        </div>
+      } @else if (details(); as lead) {
+        <div>
+          <h1 class="text-xl font-semibold tracking-tight">{{ lead.fullName }}</h1>
+          <p class="mt-1 text-muted">
+            {{ lead.serviceInterest }} ·
+            <span
+              class="inline-flex rounded-full px-2 text-xs leading-relaxed font-semibold {{
+                statusBadge[lead.status]
+              }}"
+              >{{ lead.status }}</span
+            >
+          </p>
+        </div>
+
+        <section
+          aria-label="Lead details"
+          class="rounded-panel border border-line bg-surface shadow-xs"
+        >
+          <dl class="grid gap-x-5 gap-y-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
+            <div class="min-w-0">
+              <dt class="text-xs font-semibold tracking-wide text-muted uppercase">Phone</dt>
+              <dd class="mt-1 tabular-nums [overflow-wrap:anywhere]">{{ lead.phone }}</dd>
+            </div>
+            <div class="min-w-0">
+              <dt class="text-xs font-semibold tracking-wide text-muted uppercase">Email</dt>
+              <dd class="mt-1 [overflow-wrap:anywhere]">{{ lead.email }}</dd>
+            </div>
+            <div class="min-w-0">
+              <dt class="text-xs font-semibold tracking-wide text-muted uppercase">
+                Service of interest
+              </dt>
+              <dd class="mt-1">{{ lead.serviceInterest }}</dd>
+            </div>
+            <div class="min-w-0">
+              <dt class="text-xs font-semibold tracking-wide text-muted uppercase">Received</dt>
+              <dd class="mt-1">
+                <time class="block" [attr.datetime]="lead.receivedAt.iso">{{
+                  lead.receivedAt.relative
+                }}</time>
+                <span class="block text-xs text-faint tabular-nums">{{
+                  lead.receivedAt.exact
+                }}</span>
+              </dd>
+            </div>
+            <div class="min-w-0">
+              <dt class="text-xs font-semibold tracking-wide text-muted uppercase">
+                Last activity
+              </dt>
+              <dd class="mt-1">
+                @if (lead.lastActivityAt; as last) {
+                  <time class="block" [attr.datetime]="last.iso">{{ last.relative }}</time>
+                  <span class="block text-xs text-faint tabular-nums">{{ last.exact }}</span>
+                } @else {
+                  <span class="text-faint">No activity yet</span>
+                }
+              </dd>
+            </div>
+            <div class="min-w-0">
+              <dt class="text-xs font-semibold tracking-wide text-muted uppercase">Source</dt>
+              <dd class="mt-1 [overflow-wrap:anywhere]">
+                {{ lead.source }} · <span class="tabular-nums">{{ lead.externalRef }}</span>
+              </dd>
+            </div>
+            @if (lead.message !== null) {
+              <div class="min-w-0 sm:col-span-full" data-field="message">
+                <dt class="text-xs font-semibold tracking-wide text-muted uppercase">
+                  Enquiry message
+                </dt>
+                <dd class="mt-1">
+                  <blockquote
+                    class="rounded-control bg-sunken px-4 py-3 whitespace-pre-line [overflow-wrap:anywhere]"
+                  >
+                    {{ lead.message }}
+                  </blockquote>
+                </dd>
+              </div>
+            }
+          </dl>
+        </section>
+
+        <section
+          aria-labelledby="activity-title"
+          class="rounded-panel border border-line bg-surface p-5 shadow-xs"
+          data-section="activity"
+        >
+          <div class="mb-3 flex items-baseline justify-between gap-3">
+            <h2 id="activity-title" class="text-lg font-semibold">Activity</h2>
+            <span class="text-xs text-faint">Newest first</span>
+          </div>
+
+          @if (activities.error()) {
+            <div role="alert" class="py-6 text-center" data-state="activities-error">
+              <p class="mb-4 text-muted">The activity log couldn't load.</p>
+              <button
+                type="button"
+                class="rounded-control bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover"
+                (click)="retryActivities()"
+              >
+                Retry
+              </button>
+            </div>
+          } @else if (!activities.hasValue()) {
+            <div
+              role="status"
+              aria-busy="true"
+              class="flex flex-col gap-4 py-2"
+              data-state="activities-loading"
+            >
+              <span class="sr-only">Loading activity…</span>
+              @for (row of [1, 2]; track row) {
+                <div aria-hidden="true" class="flex flex-col gap-2">
+                  <span class="h-3 w-40 rounded-full bg-sunken"></span>
+                  <span class="h-3 w-64 rounded-full bg-sunken"></span>
+                </div>
+              }
+            </div>
+          } @else if (entries().length === 0) {
+            <p class="py-6 text-center text-muted" data-state="activities-empty">
+              No activities yet.
+            </p>
+          } @else {
+            <ol>
+              @for (entry of entries(); track entry.id) {
+                <li class="flex gap-3 border-t border-line py-4 first:border-t-0">
+                  <span
+                    aria-hidden="true"
+                    class="flex size-8 shrink-0 items-center justify-center rounded-full bg-sunken text-sm font-semibold text-muted"
+                    >{{ entry.type.charAt(0) }}</span
+                  >
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-baseline gap-2 text-sm">
+                      <span class="font-semibold">{{ entry.type }}</span>
+                      <span class="text-muted">
+                        <time class="tabular-nums" [attr.datetime]="entry.occurredAt.iso">{{
+                          entry.occurredAt.relative
+                        }}</time>
+                        · <span class="tabular-nums">{{ entry.occurredAt.exact }}</span>
+                      </span>
+                    </div>
+                    <p class="mt-1 whitespace-pre-line [overflow-wrap:anywhere]">
+                      {{ entry.note }}
+                    </p>
+                  </div>
+                </li>
+              }
+            </ol>
+          }
+        </section>
+      } @else {
+        <div role="status" aria-busy="true" class="flex flex-col gap-5" data-state="loading">
+          <span class="sr-only">Loading lead…</span>
+          <div aria-hidden="true" class="flex flex-col gap-3">
+            <span class="h-6 w-56 rounded-full bg-sunken"></span>
+            <span class="h-3 w-40 rounded-full bg-sunken"></span>
+          </div>
+          <div aria-hidden="true" class="h-40 rounded-panel border border-line bg-surface"></div>
+        </div>
+      }
+    </div>
+  </main>
+</div>

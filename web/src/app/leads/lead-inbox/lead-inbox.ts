@@ -1,33 +1,17 @@
 import { Component, computed, inject } from '@angular/core';
-import { InboxLead, LeadStatus, LeadsApi } from '../leads-api';
-import { exactDateTime, relativeTime } from '../../shared/format-date';
-
-interface DisplayDate {
-  iso: string;
-  relative: string;
-  exact: string;
-}
+import { RouterLink } from '@angular/router';
+import { InboxLead, LeadsApi } from '../leads-api';
+import { STATUS_BADGE } from '../status-badge';
+import { DisplayDate, displayDate } from '../../shared/format-date';
 
 interface InboxRow extends Omit<InboxLead, 'receivedAt' | 'lastActivityAt'> {
   receivedAt: DisplayDate;
   lastActivityAt: DisplayDate | null;
 }
 
-const STATUS_BADGE: Record<LeadStatus, string> = {
-  New: 'bg-status-new-bg text-status-new-text',
-  Contacted: 'bg-status-contacted-bg text-status-contacted-text',
-  Qualified: 'bg-status-qualified-bg text-status-qualified-text',
-  Booked: 'bg-status-booked-bg text-status-booked-text',
-  Lost: 'bg-status-lost-bg text-status-lost-text',
-};
-
-function displayDate(iso: string, now: Date): DisplayDate {
-  const date = new Date(iso);
-  return { iso, relative: relativeTime(date, now), exact: exactDateTime(date) };
-}
-
 @Component({
   selector: 'app-lead-inbox',
+  imports: [RouterLink],
   templateUrl: './lead-inbox.html',
 })
 export class LeadInbox {

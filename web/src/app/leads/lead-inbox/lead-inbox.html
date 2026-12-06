@@ -66,7 +66,13 @@
           <tbody>
             @for (lead of rows(); track lead.id) {
               <tr class="border-b border-line align-top last:border-b-0 hover:bg-sunken">
-                <td class="p-4 font-semibold">{{ lead.fullName }}</td>
+                <td class="p-4 font-semibold">
+                  <a
+                    [routerLink]="['/leads', lead.id]"
+                    class="rounded-sm text-ink underline-offset-2 hover:text-accent hover:underline"
+                    >{{ lead.fullName }}</a
+                  >
+                </td>
                 <td class="p-4 text-muted">
                   <span class="block tabular-nums">{{ lead.phone }}</span>
                   <span class="block">{{ lead.email }}</span>

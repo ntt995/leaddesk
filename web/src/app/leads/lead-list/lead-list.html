@@ -1,0 +1,63 @@
+<div class="flex items-baseline gap-3 border-b border-line px-5 py-4">
+  <h2 class="text-lg font-semibold tracking-tight">Inbox</h2>
+  @if (inbox.hasValue() && rows().length > 0) {
+    <span class="text-sm text-muted tabular-nums"
+      >{{ rows().length }} {{ rows().length === 1 ? 'lead' : 'leads' }}</span
+    >
+  }
+</div>
+
+@if (inbox.error()) {
+  <div role="alert" class="px-5 py-8 text-center" data-state="error">
+    <p class="mb-4 text-muted">The inbox couldn't load.</p>
+    <button
+      type="button"
+      class="rounded-control bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover"
+      (click)="retry()"
+    >
+      Retry
+    </button>
+  </div>
+} @else if (!inbox.hasValue()) {
+  <div role="status" aria-busy="true" class="flex flex-col gap-5 px-5 py-5" data-state="loading">
+    <span class="sr-only">Loading leads…</span>
+    @for (row of [1, 2, 3, 4]; track row) {
+      <div aria-hidden="true" class="flex flex-col gap-2">
+        <span class="h-3 w-36 rounded-full bg-sunken"></span>
+        <span class="h-3 w-48 rounded-full bg-sunken"></span>
+      </div>
+    }
+  </div>
+} @else if (rows().length === 0) {
+  <p class="px-5 py-8 text-center text-muted" data-state="empty">No leads yet.</p>
+} @else {
+  <ul class="min-h-0 overflow-y-auto">
+    @for (lead of rows(); track lead.id) {
+      <li class="border-b border-line">
+        <a
+          [routerLink]="['/leads', lead.id]"
+          routerLinkActive="border-l-accent bg-accent-soft hover:bg-accent-soft"
+          ariaCurrentWhenActive="page"
+          class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-l-3 border-l-transparent px-5 py-3 hover:bg-sunken focus-visible:-outline-offset-2"
+        >
+          <span class="font-semibold">{{ lead.fullName }}</span>
+          <time
+            class="text-right text-xs text-faint tabular-nums"
+            [attr.datetime]="lead.receivedAt.iso"
+            [attr.title]="lead.receivedAt.exact"
+            >{{ lead.receivedAt.relative }}</time
+          >
+          <span class="text-sm text-muted">{{ lead.serviceInterest }}</span>
+          <span>
+            <span
+              class="inline-flex rounded-full px-2 text-xs leading-relaxed font-semibold {{
+                statusBadge[lead.status]
+              }}"
+              >{{ lead.status }}</span
+            >
+          </span>
+        </a>
+      </li>
+    }
+  </ul>
+}
