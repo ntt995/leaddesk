@@ -10,6 +10,7 @@
     <div class="mx-auto flex max-w-[820px] flex-col gap-5">
       <a
         routerLink="/leads"
+        queryParamsHandling="preserve"
         class="self-start rounded-sm font-semibold text-muted hover:text-ink lg:hidden"
         >← Inbox</a
       >
@@ -22,7 +23,12 @@
           <h1 class="mb-2 text-lg font-semibold">This lead doesn't exist or was removed</h1>
           <p class="text-muted">
             Check the link, or pick a lead from the
-            <a routerLink="/leads" class="text-accent underline underline-offset-2">inbox</a>.
+            <a
+              routerLink="/leads"
+              queryParamsHandling="preserve"
+              class="text-accent underline underline-offset-2"
+              >inbox</a
+            >.
           </p>
         </div>
       } @else if (denied()) {

@@ -15,7 +15,8 @@ public static class LeadEndpoints
         var leads = app.MapGroup("/api/leads").WithTags("Leads").RequireAuthorization();
 
         leads.MapGet("/", ListInboxAsync).WithName("ListLeads")
-            .RequireAuthorization(Permissions.LeadsRead);
+            .RequireAuthorization(Permissions.LeadsRead)
+            .ProducesValidationProblem();
         leads.MapGet("/{id:guid}", GetLeadAsync).WithName("GetLead")
             .RequireAuthorization(Permissions.LeadsRead);
         leads.MapGet("/{id:guid}/activities", ListActivitiesAsync).WithName("ListLeadActivities")
@@ -31,8 +32,17 @@ public static class LeadEndpoints
         return app;
     }
 
-    private static async Task<Ok<InboxResponse>> ListInboxAsync(ILeadQueries queries, CancellationToken cancellationToken) =>
-        TypedResults.Ok(await queries.ListInboxAsync(cancellationToken));
+    // AddValidation has already rejected an unknown status, a q over 100 characters and an out-of-range page
+    // or page size. q holds names and phone numbers: never log it.
+    private static async Task<Ok<InboxResponse>> ListInboxAsync(
+        [AsParameters] InboxQueryRequest request, ILeadQueries queries, CancellationToken cancellationToken) =>
+        TypedResults.Ok(await queries.ListInboxAsync(
+            new InboxQuery(
+                string.IsNullOrEmpty(request.Status) ? null : Enum.Parse<LeadStatus>(request.Status),
+                request.Q,
+                request.Page ?? 1,
+                request.PageSize ?? 10),
+            cancellationToken));
 
     private static async Task<Results<Ok<LeadDetails>, NotFound>> GetLeadAsync(
         Guid id, ILeadQueries queries, CancellationToken cancellationToken) =>

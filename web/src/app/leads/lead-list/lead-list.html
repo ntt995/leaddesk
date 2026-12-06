@@ -1,8 +1,8 @@
 <div class="flex items-baseline gap-3 border-b border-line px-5 py-4">
   <h2 class="text-lg font-semibold tracking-tight">Inbox</h2>
-  @if (inbox.hasValue() && rows().length > 0) {
-    <span class="text-sm text-muted tabular-nums"
-      >{{ rows().length }} {{ rows().length === 1 ? 'lead' : 'leads' }}</span
+  @if (inbox.hasValue() && inbox.value().totalCount > 0) {
+    <span class="text-sm text-muted tabular-nums" data-count
+      >{{ inbox.value().totalCount }} {{ inbox.value().totalCount === 1 ? 'lead' : 'leads' }}</span
     >
   }
 </div>
@@ -33,14 +33,28 @@
       </div>
     }
   </div>
+} @else if (inbox.value().totalCount === 0) {
+  <p class="px-5 py-8 text-center text-muted" data-state="empty">
+    {{ filtered() ? 'No leads match these filters.' : 'No leads yet.' }}
+  </p>
 } @else if (rows().length === 0) {
-  <p class="px-5 py-8 text-center text-muted" data-state="empty">No leads yet.</p>
+  <div class="px-5 py-8 text-center" data-state="past-last-page">
+    <p class="mb-4 text-muted">There are no leads on page {{ inbox.value().page }}.</p>
+    <button
+      type="button"
+      class="rounded-control border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-sunken"
+      (click)="goToPage(1)"
+    >
+      Go to first page
+    </button>
+  </div>
 } @else {
   <ul class="min-h-0 overflow-y-auto">
     @for (lead of rows(); track lead.id) {
       <li class="border-b border-line">
         <a
           [routerLink]="['/leads', lead.id]"
+          queryParamsHandling="preserve"
           routerLinkActive="border-l-accent bg-accent-soft hover:bg-accent-soft"
           ariaCurrentWhenActive="page"
           class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-l-3 border-l-transparent px-5 py-3 hover:bg-sunken focus-visible:-outline-offset-2"
@@ -61,8 +75,46 @@
               >{{ lead.status }}</span
             >
           </span>
+          @if (lead.lastActivityAt === null) {
+            <span
+              class="col-span-2 flex items-center gap-1 text-xs font-semibold text-accent"
+              data-marker="no-follow-up"
+              ><span aria-hidden="true" class="size-[7px] shrink-0 rounded-full bg-accent"></span
+              >No follow-up yet</span
+            >
+          }
         </a>
       </li>
     }
   </ul>
+  @if (pager(); as range) {
+    <nav
+      aria-label="Inbox pages"
+      class="mt-auto flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm text-muted"
+    >
+      <span class="tabular-nums" data-range
+        >{{ range.from }}–{{ range.to }} of {{ inbox.value().totalCount }}</span
+      >
+      @if (range.multiplePages) {
+        <div class="flex gap-2">
+          <button
+            type="button"
+            class="rounded-control border border-line-strong bg-surface px-3 py-1 text-sm font-semibold text-ink hover:bg-sunken aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-surface"
+            [attr.aria-disabled]="!range.hasPrevious || null"
+            (click)="range.hasPrevious && goToPage(inbox.value().page - 1)"
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            class="rounded-control border border-line-strong bg-surface px-3 py-1 text-sm font-semibold text-ink hover:bg-sunken aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-surface"
+            [attr.aria-disabled]="!range.hasNext || null"
+            (click)="range.hasNext && goToPage(inbox.value().page + 1)"
+          >
+            Next
+          </button>
+        </div>
+      }
+    </nav>
+  }
 }

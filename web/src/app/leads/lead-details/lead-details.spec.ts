@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
-import { ActivityLogEntry, LeadDetails as LeadDetailsDto } from '../leads-api';
+import { Router, provideRouter } from '@angular/router';
+import { ActivityLogEntry, InboxResponse, LeadDetails as LeadDetailsDto } from '../leads-api';
 import { Permission } from '../../auth/current-user';
 import { LeadDetails } from './lead-details';
 
@@ -37,6 +37,14 @@ const entry = (overrides: Partial<ActivityLogEntry>): ActivityLogEntry => ({
 
 const serverError = { status: 500, statusText: 'Server Error' };
 
+const emptyInbox: InboxResponse = {
+  items: [],
+  page: 1,
+  pageSize: 10,
+  totalCount: 0,
+  withoutFollowUpCount: 0,
+};
+
 describe('LeadDetails', () => {
   let http: HttpTestingController;
 
@@ -60,7 +68,7 @@ describe('LeadDetails', () => {
     fixture.detectChanges();
     TestBed.tick();
     // The compact list pane loads the inbox; these tests are about the details pane.
-    http.expectOne('/api/leads').flush({ items: [] });
+    inboxRequest().flush(emptyInbox);
     if (permissions) flushMe(permissions);
     return { fixture, element: fixture.nativeElement as HTMLElement };
   }
@@ -76,6 +84,7 @@ describe('LeadDetails', () => {
     fixture.detectChanges();
   }
 
+  const inboxRequest = () => http.expectOne((req) => req.url === '/api/leads');
   const detailsRequest = (id = LEAD_ID) => http.expectOne(`/api/leads/${id}`);
   const activitiesRequest = (id = LEAD_ID) => http.expectOne(`/api/leads/${id}/activities`);
 
@@ -263,6 +272,32 @@ describe('LeadDetails', () => {
     );
   });
 
+  it('keeps the inbox query on the inbox links and in the side list', async () => {
+    await TestBed.inject(Router).navigateByUrl('/?status=New&page=2');
+    const fixture = TestBed.createComponent(LeadDetails);
+    fixture.componentRef.setInput('id', LEAD_ID);
+    fixture.detectChanges();
+    TestBed.tick();
+    const inbox = inboxRequest();
+    expect(inbox.request.params.get('status')).toBe('New');
+    expect(inbox.request.params.get('page')).toBe('2');
+    inbox.flush({ ...emptyInbox, page: 2 });
+    flushMe(ALL);
+    detailsRequest().flush(null, { status: 404, statusText: 'Not Found' });
+    activitiesRequest().flush(null, { status: 404, statusText: 'Not Found' });
+    await settle(fixture);
+
+    const element = fixture.nativeElement as HTMLElement;
+    const back = Array.from(element.querySelectorAll<HTMLAnchorElement>('main a')).map((a) => [
+      a.textContent?.trim(),
+      a.getAttribute('href'),
+    ]);
+    expect(back).toEqual([
+      ['← Inbox', '/leads?status=New&page=2'],
+      ['inbox', '/leads?status=New&page=2'],
+    ]);
+  });
+
   it('shows not found, and no activity section, when the lead does not exist', async () => {
     const { fixture, element } = render();
     detailsRequest().flush(null, { status: 404, statusText: 'Not Found' });
@@ -385,6 +420,8 @@ describe('LeadDetails', () => {
 
       const saved = entry({ note: 'Left a voicemail.', occurredAt: '2026-12-05T09:20:00+00:00' });
       await save(fixture, element, saved);
+      // The side list asks again too, so its badge and follow-up marker catch up.
+      inboxRequest().flush(emptyInbox);
       detailsRequest().flush(
         leadDto({ status: 'Contacted', lastActivityAt: saved.occurredAt, version: 42 }),
       );
@@ -433,6 +470,7 @@ describe('LeadDetails', () => {
       fixture.detectChanges();
       TestBed.tick();
 
+      inboxRequest().flush(emptyInbox);
       detailsRequest().flush(leadDto({ status: 'Qualified', version: 42 }));
       activitiesRequest().flush({
         items: [
@@ -457,6 +495,7 @@ describe('LeadDetails', () => {
 
       const saved = entry({ note: 'Called back.' });
       await save(fixture, element, saved);
+      inboxRequest().flush(emptyInbox);
       detailsRequest().flush(leadDto());
       activitiesRequest().flush({ items: [saved] });
       await settle(fixture);

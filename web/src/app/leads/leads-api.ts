@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, httpResource } from '@angular/common/http';
+import { HttpClient, HttpParams, httpResource } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 export type LeadStatus = 'New' | 'Contacted' | 'Qualified' | 'Booked' | 'Lost';
@@ -25,10 +25,23 @@ export interface InboxLead {
   lastActivityAt: string | null;
 }
 
-/** Mirrors the API's InboxResponse. */
+/** One inbox page; mirrors the API's InboxResponse. Both counts cover every matching lead, not just this page. */
 export interface InboxResponse {
   items: InboxLead[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  withoutFollowUpCount: number;
 }
+
+/** What the inbox shows: a status (null for all), a name or phone search (blank for none), and a 1-based page. */
+export interface InboxQuery {
+  status: LeadStatus | null;
+  q: string;
+  page: number;
+}
+
+export const INBOX_PAGE_SIZE = 10;
 
 /** Mirrors the API's LeadDetails. */
 export interface LeadDetails {
@@ -101,9 +114,15 @@ export interface ChangeStatusRequest {
 export class LeadsApi {
   private readonly http = inject(HttpClient);
 
-  /** All leads, newest first. */
-  inbox() {
-    return httpResource<InboxResponse>(() => '/api/leads');
+  /** One page of the leads matching `query`, newest first; refetches when `query` changes. */
+  inbox(query: () => InboxQuery) {
+    return httpResource<InboxResponse>(() => {
+      const { status, q, page } = query();
+      let params = new HttpParams().set('page', page).set('pageSize', INBOX_PAGE_SIZE);
+      if (status) params = params.set('status', status);
+      if (q.trim()) params = params.set('q', q.trim());
+      return { url: '/api/leads', params };
+    });
   }
 
   /** One lead's details; refetches when `id` changes. */

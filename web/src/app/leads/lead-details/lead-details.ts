@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { ActivityForm } from '../activity-form/activity-form';
@@ -29,6 +29,9 @@ export class LeadDetails {
     source: this.id,
     computation: () => null,
   });
+
+  /** Always in the DOM (only hidden on narrow screens), so reloading it is always safe. */
+  private readonly list = viewChild.required(LeadList);
 
   private readonly currentUser = inject(CurrentUserStore);
   /** The form is UX only; the API still answers 403 to anyone without the permission. */
@@ -69,7 +72,10 @@ export class LeadDetails {
     this.activities.reload();
   }
 
-  /** A saved activity can change the status too, so the lead and its log come back from the API. */
+  /**
+   * A saved activity can change the status too, so the lead, its log and the side list (badge and
+   * follow-up marker) come back from the API.
+   */
   protected onActivitySaved(entry: ActivityLogEntry): void {
     this.lastSavedId.set(entry.id);
     this.reloadLead();
@@ -83,5 +89,6 @@ export class LeadDetails {
   private reloadLead(): void {
     this.lead.reload();
     this.activities.reload();
+    this.list().reload();
   }
 }

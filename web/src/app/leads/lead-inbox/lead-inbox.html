@@ -1,14 +1,49 @@
 <main class="mx-auto max-w-[1240px] px-6 pt-8 pb-12">
   <div class="mb-6 flex items-baseline gap-3">
     <h1 class="text-xl font-semibold tracking-tight">Inbox</h1>
-    @if (inbox.hasValue() && rows().length > 0) {
-      <span class="text-muted tabular-nums"
-        >{{ rows().length }} {{ rows().length === 1 ? 'lead' : 'leads' }}</span
-      >
-    }
+    <span role="status" class="text-muted tabular-nums" data-count>
+      @if (!inbox.error() && response(); as page) {
+        {{ page.totalCount }} {{ page.totalCount === 1 ? 'lead' : 'leads' }}
+        @if (page.withoutFollowUpCount > 0) {
+          · {{ page.withoutFollowUpCount }} without follow-up
+        }
+      }
+    </span>
   </div>
 
   <section class="rounded-panel border border-line bg-surface shadow-xs">
+    @if (!denied()) {
+      <div class="flex flex-wrap items-end gap-3 border-b border-line p-4">
+        <div class="flex min-w-45 flex-col gap-1">
+          <label for="inbox-status" class="text-xs font-semibold text-muted">Status</label>
+          <select
+            id="inbox-status"
+            class="rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus-visible:border-accent focus-visible:outline-offset-0"
+            (change)="onStatusChange($any($event.target).value)"
+          >
+            <option value="" [selected]="query().status === null">All statuses</option>
+            @for (status of statuses; track status) {
+              <option [value]="status" [selected]="query().status === status">{{ status }}</option>
+            }
+          </select>
+        </div>
+        <div class="flex max-w-80 flex-1 flex-col gap-1">
+          <label for="inbox-search" class="text-xs font-semibold text-muted">Search</label>
+          <input
+            #searchInput
+            id="inbox-search"
+            type="search"
+            placeholder="Name or phone"
+            autocomplete="off"
+            [attr.maxlength]="searchMaxLength"
+            class="rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus-visible:border-accent focus-visible:outline-offset-0"
+            [value]="searchText()"
+            (input)="onSearchInput($any($event.target).value)"
+          />
+        </div>
+      </div>
+    }
+
     @if (denied()) {
       <div role="alert" class="mx-auto max-w-md px-6 py-12 text-center" data-state="denied">
         <h2 class="mb-2 text-lg font-semibold">You don't have access to leads</h2>
@@ -30,7 +65,7 @@
           Retry
         </button>
       </div>
-    } @else if (!inbox.hasValue()) {
+    } @else if (!response()) {
       <div role="status" aria-busy="true" class="px-4 py-6" data-state="loading">
         <span class="sr-only">Loading leads…</span>
         <div aria-hidden="true" class="flex flex-col gap-6">
@@ -45,15 +80,46 @@
           }
         </div>
       </div>
-    } @else if (rows().length === 0) {
-      <div class="mx-auto max-w-md px-6 py-12 text-center" data-state="empty">
+    } @else if (response()!.totalCount === 0 && !filtered()) {
+      <div class="mx-auto max-w-md px-6 py-12 text-center" data-state="empty" [attr.aria-busy]="refreshing() || null">
         <h2 class="mb-2 text-lg font-semibold">No leads yet</h2>
         <p class="text-muted">
           New enquiries from the booking platform appear here as soon as they arrive.
         </p>
       </div>
+    } @else if (response()!.totalCount === 0) {
+      <div class="mx-auto max-w-md px-6 py-12 text-center" data-state="no-matches" [attr.aria-busy]="refreshing() || null">
+        <h2 class="mb-2 text-lg font-semibold">No leads match these filters</h2>
+        <p class="mb-6 text-muted">Try another status or search, or clear the filters to see every lead.</p>
+        <button
+          type="button"
+          class="rounded-control border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-sunken"
+          (click)="clearFilters()"
+        >
+          Clear filters
+        </button>
+      </div>
+    } @else if (rows().length === 0) {
+      <div class="mx-auto max-w-md px-6 py-12 text-center" data-state="past-last-page" [attr.aria-busy]="refreshing() || null">
+        <h2 class="mb-2 text-lg font-semibold">There are no leads on page {{ response()!.page }}</h2>
+        <p class="mb-6 text-muted">The list is shorter than that now.</p>
+        <button
+          type="button"
+          class="rounded-control border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-sunken"
+          (click)="goToPage(1)"
+        >
+          Go to first page
+        </button>
+      </div>
     } @else {
-      <div class="overflow-x-auto" role="region" aria-labelledby="inbox-caption" tabindex="0">
+      <div
+        class="overflow-x-auto"
+        role="region"
+        aria-labelledby="inbox-caption"
+        tabindex="0"
+        data-state="ready"
+        [attr.aria-busy]="refreshing()"
+      >
         <table class="w-full border-collapse text-sm">
           <caption id="inbox-caption" class="sr-only">
             Leads, newest first
@@ -76,9 +142,18 @@
                 <td class="p-4 font-semibold">
                   <a
                     [routerLink]="['/leads', lead.id]"
+                    queryParamsHandling="preserve"
                     class="rounded-sm text-ink underline-offset-2 hover:text-accent hover:underline"
                     >{{ lead.fullName }}</a
                   >
+                  @if (lead.lastActivityAt === null) {
+                    <span
+                      class="mt-1 flex items-center gap-1 text-xs font-semibold text-accent"
+                      data-marker="no-follow-up"
+                      ><span aria-hidden="true" class="size-[7px] shrink-0 rounded-full bg-accent"></span
+                      >No follow-up yet</span
+                    >
+                  }
                 </td>
                 <td class="p-4 text-muted">
                   <span class="block tabular-nums">{{ lead.phone }}</span>
@@ -115,6 +190,36 @@
           </tbody>
         </table>
       </div>
+      @if (pager(); as range) {
+        <nav
+          aria-label="Inbox pages"
+          class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm text-muted"
+        >
+          <span class="tabular-nums" data-range
+            >Showing {{ range.from }}–{{ range.to }} of {{ response()!.totalCount }}</span
+          >
+          @if (range.multiplePages) {
+            <div class="flex gap-2">
+              <button
+                type="button"
+                class="rounded-control border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-sunken aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-surface"
+                [attr.aria-disabled]="!range.hasPrevious || null"
+                (click)="range.hasPrevious && goToPage(response()!.page - 1)"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                class="rounded-control border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-sunken aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-surface"
+                [attr.aria-disabled]="!range.hasNext || null"
+                (click)="range.hasNext && goToPage(response()!.page + 1)"
+              >
+                Next
+              </button>
+            </div>
+          }
+        </nav>
+      }
     }
   </section>
 </main>

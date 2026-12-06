@@ -13,6 +13,14 @@ Authorization: Bearer {{token}}
 
 ###
 
+# Filtered and paged: status is New, Contacted, Qualified, Booked or Lost; q matches part of the name, or
+# the phone's digits when it looks like a phone number; page is 1-10000, pageSize 1-100 (default 10).
+GET {{LeadDesk.Api_HostAddress}}/api/leads?status=New&q=555&page=1&pageSize=5
+Accept: application/json
+Authorization: Bearer {{token}}
+
+###
+
 # Set @leadId to an id from the inbox response.
 GET {{LeadDesk.Api_HostAddress}}/api/leads/{{leadId}}
 Accept: application/json
