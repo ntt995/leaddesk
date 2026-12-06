@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LeadDesk.Api.Tests.Auth;
 
-/// <summary>401 without a token is covered by AuthenticationTests; this is the 403/200 matrix by role.</summary>
+/// <summary>401 without a token is covered by AuthenticationTests; this is the 403/200 matrix by role and scope.</summary>
 [Collection(ApiCollection.Name)]
 public sealed class AuthorizationTests(LeadDeskApiFactory factory)
 {
@@ -17,6 +17,10 @@ public sealed class AuthorizationTests(LeadDeskApiFactory factory)
     private static readonly TestUser UnknownRole =
         new("kc-unknown", "Uma Known", "uma@example.com", RoleList: ["unknown-role"]);
 
+    /// <summary>A token with a subject but no LeadDesk role and no ingest scope, like another client's service account.</summary>
+    private static readonly TestUser NoScope =
+        new("kc-other-client", null, null, "service-account-other-client", Scope: "profile email");
+
     private static readonly (string Method, string Route)[] LeadRoutes =
     [
         ("GET", "/api/leads"),
@@ -24,7 +28,10 @@ public sealed class AuthorizationTests(LeadDeskApiFactory factory)
         ("GET", "/api/leads/{id}/activities"),
         ("POST", "/api/leads/{id}/activities"),
         ("PATCH", "/api/leads/{id}/status"),
+        ("POST", "/api/leads"),
     ];
+
+    private static readonly string[] Callers = ["maya", "leo", "olivia", "none", "unknown", "booking", "no-scope"];
 
     private static TestUser UserNamed(string who) => who switch
     {
@@ -33,10 +40,27 @@ public sealed class AuthorizationTests(LeadDeskApiFactory factory)
         "olivia" => TestUser.Olivia,
         "none" => TestUser.NoRole,
         "unknown" => UnknownRole,
+        "booking" => TestUser.BookingPlatform,
+        "no-scope" => NoScope,
         _ => throw new ArgumentOutOfRangeException(nameof(who)),
     };
 
-    /// <summary>Every lead route for every user, with the expected status.</summary>
+    private static int Expected(string who, string method, string route)
+    {
+        if (route == "/api/leads" && method == "POST")
+        {
+            return who == "booking" ? 201 : 403;
+        }
+
+        return who switch
+        {
+            "maya" or "leo" => method == "POST" ? 201 : 200,
+            "olivia" => method == "GET" ? 200 : 403,
+            _ => 403,
+        };
+    }
+
+    /// <summary>Every lead route for every caller, with the expected status.</summary>
     public static TheoryData<string, string, string, int> Matrix
     {
         get
@@ -44,12 +68,7 @@ public sealed class AuthorizationTests(LeadDeskApiFactory factory)
             var data = new TheoryData<string, string, string, int>();
             foreach (var (method, route) in LeadRoutes)
             {
-                var allowed = method == "POST" ? 201 : 200;
-                data.Add("maya", method, route, allowed);
-                data.Add("leo", method, route, allowed);
-                data.Add("olivia", method, route, method == "GET" ? 200 : 403);
-                data.Add("none", method, route, 403);
-                data.Add("unknown", method, route, 403);
+                foreach (var who in Callers) data.Add(who, method, route, Expected(who, method, route));
             }
 
             return data;
@@ -72,7 +91,7 @@ public sealed class AuthorizationTests(LeadDeskApiFactory factory)
 
         using var client = factory.CreateClientAs(UserNamed(who));
         using var request = new HttpRequestMessage(new HttpMethod(method), route.Replace("{id}", lead.Id.ToString()));
-        if (method == "POST") request.Content = JsonContent.Create(new { type = "Call", note = "Called.", occurredAt = Now });
+        if (method == "POST") request.Content = route == "/api/leads" ? IntakeBody() : ActivityBody();
         if (method == "PATCH") request.Content = JsonContent.Create(new { status = "Qualified", version = lead.Version });
         var response = await client.SendAsync(request);
 
@@ -85,9 +104,22 @@ public sealed class AuthorizationTests(LeadDeskApiFactory factory)
             // Refused before the endpoint runs: nothing is written.
             Assert.Equal(0, await QueryAsync(db => db.Activities.CountAsync()));
             Assert.Equal(0, await QueryAsync(db => db.Users.CountAsync()));
+            // Single: an intake refused here added no lead.
             Assert.Equal(LeadStatus.New, await QueryAsync(db => db.Leads.Select(stored => stored.Status).SingleAsync()));
         }
     }
+
+    private static JsonContent ActivityBody() => JsonContent.Create(new { type = "Call", note = "Called.", occurredAt = Now });
+
+    private static JsonContent IntakeBody() => JsonContent.Create(new
+    {
+        externalRef = "authz-intake",
+        source = "booking-platform",
+        fullName = "Intake Lead",
+        phone = "+1 555 0101",
+        email = "intake@example.com",
+        serviceInterest = "Teeth whitening",
+    });
 
     [Theory]
     [InlineData("none")]

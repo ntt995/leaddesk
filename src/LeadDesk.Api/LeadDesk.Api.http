@@ -65,3 +65,32 @@ Accept: application/json
 Authorization: Bearer {{token}}
 
 ###
+
+# Lead intake, as the clinic booking platform. It has no user: get a Client Credentials token first.
+# DEMO-ONLY client secret for the local realm; never reuse it anywhere else.
+# @name platformToken
+POST http://localhost:8080/realms/leaddesk/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&client_id=leaddesk-booking-platform&client_secret=leaddesk-booking-platform-demo-secret&scope=leads:ingest
+
+###
+
+# 201 the first time; sending the same externalRef again returns 200 with the same id and changes nothing.
+# A user's token gets 403 here, and this token gets 403 on every other route.
+POST {{LeadDesk.Api_HostAddress}}/api/leads
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{platformToken.response.body.access_token}}
+
+{
+  "externalRef": "bp-demo-0001",
+  "source": "booking-platform",
+  "fullName": "Iris Novak",
+  "phone": "+1 555 0151",
+  "email": "iris.novak@example.com",
+  "serviceInterest": "Teeth whitening",
+  "message": "Evenings work best."
+}
+
+###

@@ -7,6 +7,13 @@ namespace LeadDesk.Application.Leads;
 public interface ILeadCommands
 {
     /// <summary>
+    /// Stores a lead from the booking platform as New, received now, unless one with the same
+    /// <see cref="NewLead.ExternalRef"/> (exact, case-sensitive) already exists. Idempotent: a repeat, or a
+    /// concurrent duplicate, returns the stored lead with <c>Created = false</c> and never changes it.
+    /// </summary>
+    Task<ReceiveLeadResult> ReceiveAsync(NewLead lead, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Appends an activity to a lead and moves its last activity forward, in one transaction. The first
     /// contact on a New lead also moves it to Contacted and records that in the log.
     /// <paramref name="author"/> is the signed-in user. Returns the stored entry, or <c>null</c>

@@ -4,11 +4,56 @@ using LeadDesk.Domain.Activities;
 using LeadDesk.Domain.Leads;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace LeadDesk.Infrastructure.Leads;
 
 internal sealed class LeadCommands(LeadDeskDbContext db, TimeProvider clock, ILogger<LeadCommands> logger) : ILeadCommands
 {
+    private const string ExternalRefIndex = "ix_leads_external_ref";
+
+    public async Task<ReceiveLeadResult> ReceiveAsync(NewLead lead, CancellationToken cancellationToken)
+    {
+        if (await FindByExternalRefAsync(lead.ExternalRef, cancellationToken) is { } existing)
+        {
+            return Existing(existing);
+        }
+
+        var now = clock.GetUtcNow();
+        var received = Lead.Receive(
+            lead.ExternalRef, lead.Source, lead.FullName, lead.Phone, lead.Email, lead.ServiceInterest, lead.Message,
+            receivedAt: now, now: now);
+        db.Leads.Add(received);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: ExternalRefIndex,
+        })
+        {
+            // A concurrent request stored this external ref first; the unique index kept it to one row.
+            db.ChangeTracker.Clear();
+            var winner = await FindByExternalRefAsync(lead.ExternalRef, cancellationToken)
+                ?? throw new InvalidOperationException("The lead that won the external ref race is missing.", exception);
+            return Existing(winner);
+        }
+
+        logger.LogInformation("Lead {LeadId} received", received.Id);
+        return new ReceiveLeadResult(received.Id, received.ExternalRef, Created: true);
+    }
+
+    private Task<Lead?> FindByExternalRefAsync(string externalRef, CancellationToken cancellationToken) =>
+        db.Leads.AsNoTracking().SingleOrDefaultAsync(stored => stored.ExternalRef == externalRef, cancellationToken);
+
+    private ReceiveLeadResult Existing(Lead lead)
+    {
+        logger.LogInformation("Lead {LeadId} already received", lead.Id);
+        return new ReceiveLeadResult(lead.Id, lead.ExternalRef, Created: false);
+    }
+
     public async Task<ActivityLogEntry?> LogActivityAsync(
         Guid leadId, ActivityType type, string note, DateTimeOffset occurredAt, CurrentUser author,
         CancellationToken cancellationToken)

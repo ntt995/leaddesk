@@ -24,6 +24,7 @@ public sealed class AuthenticationTests(LeadDeskApiFactory factory)
         ("GET", "/api/leads/{id}/activities"),
         ("POST", "/api/leads/{id}/activities"),
         ("PATCH", "/api/leads/{id}/status"),
+        ("POST", "/api/leads"),
         ("GET", "/api/me"),
     ];
 
@@ -68,6 +69,8 @@ public sealed class AuthenticationTests(LeadDeskApiFactory factory)
         _ => throw new ArgumentOutOfRangeException(nameof(rejection)),
     };
 
+    private static bool IsIntake(string method, string route) => method == "POST" && route == "/api/leads";
+
     private async Task<HttpResponseMessage> SendAsync(string method, string route, string? token)
     {
         var lead = Lead.Receive("auth-1", "test", "Lead auth", "+1 555 0100", "auth@example.com",
@@ -77,7 +80,19 @@ public sealed class AuthenticationTests(LeadDeskApiFactory factory)
         using var client = factory.CreateClient();
         using var request = new HttpRequestMessage(new HttpMethod(method), route.Replace("{id}", lead.Id.ToString()));
         if (token is not null) request.Headers.Authorization = LeadDeskApiFactory.Bearer(token);
-        if (method == "POST") request.Content = JsonContent.Create(new { type = "Call", note = "Called.", occurredAt = Now });
+        if (IsIntake(method, route))
+        {
+            request.Content = JsonContent.Create(new
+            {
+                externalRef = "auth-intake", source = "booking-platform", fullName = "Intake Lead",
+                phone = "+1 555 0101", email = "intake@example.com", serviceInterest = "Teeth whitening",
+            });
+        }
+        else if (method == "POST")
+        {
+            request.Content = JsonContent.Create(new { type = "Call", note = "Called.", occurredAt = Now });
+        }
+
         if (method == "PATCH") request.Content = JsonContent.Create(new { status = "Qualified", version = lead.Version });
         return await client.SendAsync(request);
     }
@@ -99,7 +114,9 @@ public sealed class AuthenticationTests(LeadDeskApiFactory factory)
     [MemberData(nameof(Routes))]
     public async Task Lets_a_valid_token_in(string method, string route)
     {
-        var response = await SendAsync(method, route, LeadDeskApiFactory.CreateToken(TestUser.Maya));
+        // Intake is the booking platform's route; every other route is a user's.
+        var caller = IsIntake(method, route) ? TestUser.BookingPlatform : TestUser.Maya;
+        var response = await SendAsync(method, route, LeadDeskApiFactory.CreateToken(caller));
 
         Assert.Equal(method == "POST" ? HttpStatusCode.Created : HttpStatusCode.OK, response.StatusCode);
     }

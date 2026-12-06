@@ -64,6 +64,7 @@ public sealed class LeadDeskApiFactory : WebApplicationFactory<Program>, IAsyncL
         if (user.PreferredUsername is not null) claims["preferred_username"] = user.PreferredUsername;
         if (user.Email is not null) claims["email"] = user.Email;
         if (user.Roles.Length > 0) claims["roles"] = user.Roles;
+        if (user.Scope is not null) claims["scope"] = user.Scope;
 
         var now = DateTime.UtcNow;
         var descriptor = new SecurityTokenDescriptor
@@ -121,7 +122,12 @@ public sealed class LeadDeskApiFactory : WebApplicationFactory<Program>, IAsyncL
 
 /// <summary>The claims a test token carries; null leaves a claim out.</summary>
 public sealed record TestUser(
-    string? Subject, string? Name, string? Email, string? PreferredUsername = null, string[]? RoleList = null)
+    string? Subject,
+    string? Name,
+    string? Email,
+    string? PreferredUsername = null,
+    string[]? RoleList = null,
+    string? Scope = null)
 {
     public string[] Roles => RoleList ?? [];
 
@@ -133,6 +139,10 @@ public sealed record TestUser(
         new("kc-olivia", "Olivia Reed", "olivia.reed@example.com", "olivia.reed", ["clinic-owner"]);
     public static readonly TestUser NoRole =
         new("kc-norole", "Nadia Noble", "nadia.noble@example.com", "nadia.noble");
+
+    /// <summary>The booking platform's service account, shaped like a Keycloak Client Credentials token.</summary>
+    public static readonly TestUser BookingPlatform =
+        new("kc-booking-platform", null, null, "service-account-leaddesk-booking-platform", Scope: "leads:ingest");
 }
 
 [CollectionDefinition(Name)]

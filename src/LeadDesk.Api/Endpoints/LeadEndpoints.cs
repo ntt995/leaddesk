@@ -14,6 +14,9 @@ public static class LeadEndpoints
     {
         var leads = app.MapGroup("/api/leads").WithTags("Leads").RequireAuthorization();
 
+        leads.MapPost("/", ReceiveLeadAsync).WithName("ReceiveLead")
+            .RequireAuthorization(Permissions.LeadsIngest)
+            .ProducesValidationProblem();
         leads.MapGet("/", ListInboxAsync).WithName("ListLeads")
             .RequireAuthorization(Permissions.LeadsRead)
             .ProducesValidationProblem();
@@ -30,6 +33,28 @@ public static class LeadEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         return app;
+    }
+
+    // AddValidation has already rejected a missing, blank or too long field and an invalid email, so the
+    // null-forgiving reads below are safe. The body holds personal data: never log it.
+    private static async Task<Results<Created<ReceivedLead>, Ok<ReceivedLead>>> ReceiveLeadAsync(
+        ReceiveLeadRequest request, ILeadCommands commands, CancellationToken cancellationToken)
+    {
+        var result = await commands.ReceiveAsync(
+            new NewLead(
+                request.ExternalRef!.Trim(),
+                request.Source!.Trim(),
+                request.FullName!.Trim(),
+                request.Phone!.Trim(),
+                request.Email!.Trim(),
+                request.ServiceInterest!.Trim(),
+                string.IsNullOrWhiteSpace(request.Message) ? null : request.Message.Trim()),
+            cancellationToken);
+
+        var body = new ReceivedLead(result.Id, result.ExternalRef);
+        return result.Created
+            ? TypedResults.Created($"/api/leads/{result.Id}", body)
+            : TypedResults.Ok(body);
     }
 
     // AddValidation has already rejected an unknown status, a q over 100 characters and an out-of-range page

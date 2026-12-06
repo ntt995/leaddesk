@@ -35,4 +35,37 @@ public sealed class PermissionsTests
     {
         Assert.Empty(Permissions.Of(WithRoles()));
     }
+
+    private static ClaimsPrincipal WithScope(string scope, params string[] roles) =>
+        new(new ClaimsIdentity(
+            roles.Select(role => new Claim("roles", role))
+                .Append(new Claim("scope", scope))
+                .Append(new Claim("sub", "kc-1")),
+            "test"));
+
+    [Theory]
+    [InlineData("leads:ingest")]
+    [InlineData("profile leads:ingest email")]
+    public void The_ingest_scope_grants_only_the_ingest_permission(string scope)
+    {
+        Assert.Equal(["leads:ingest"], Permissions.Of(WithScope(scope)));
+    }
+
+    [Theory]
+    [InlineData("leads:ingestx")]
+    [InlineData("Leads:Ingest")]
+    [InlineData("profile email")]
+    [InlineData("")]
+    public void Any_other_scope_grants_nothing(string scope)
+    {
+        Assert.Empty(Permissions.Of(WithScope(scope)));
+    }
+
+    [Fact]
+    public void Roles_and_the_ingest_scope_give_the_sorted_union()
+    {
+        Assert.Equal(
+            ["activities:log", "leads:change-status", "leads:ingest", "leads:read"],
+            Permissions.Of(WithScope("leads:ingest", "salesperson")));
+    }
 }
