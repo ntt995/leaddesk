@@ -1,17 +1,125 @@
-# Local development only. For now this runs only the identity provider;
-# Feature 9 (one-command local run) adds web, api, db and simulator.
+# LeadDesk, local only: `docker compose up --build`, then open http://localhost:4200.
+# Every credential here is DEMO-ONLY. Overridable values are listed in .env.example.
+# `docker compose up -d keycloak` still starts only the identity provider for local development.
 name: leaddesk
 
 services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: leaddesk
+      POSTGRES_USER: leaddesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-leaddesk}
+    volumes:
+      # PostgreSQL 18 images keep their data under /var/lib/postgresql.
+      - db-data:/var/lib/postgresql
+    # No host port: only the API talks to this database.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leaddesk -d leaddesk"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     command: start-dev --import-realm
     environment:
-      # DEMO-ONLY admin credentials for local development. Never reuse them anywhere else.
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HEALTH_ENABLED: "true"
+      # Tokens always name http://localhost:8080 as issuer, as the browser sees it. Containers that call
+      # http://keycloak:8080 get back-channel URLs (token endpoint, JWKS) on that address instead.
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       # Imported on first start only; to re-import, recreate the container.
       - ./keycloak/leaddesk-realm.json:/opt/keycloak/data/import/leaddesk-realm.json:ro
+    healthcheck:
+      # The image has no curl: ask the management port with bash (its /bin/sh).
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  api:
+    build:
+      context: .
+      dockerfile: src/LeadDesk.Api/Dockerfile
+    environment:
+      # The local environment: migrations and demo seeding on startup, HTTP token metadata allowed.
+      ASPNETCORE_ENVIRONMENT: Development
+      # GSS encryption off: the image has no Kerberos library, and Npgsql would log an error probing for it.
+      ConnectionStrings__LeadDesk: Host=db;Port=5432;Database=leaddesk;Username=leaddesk;Password=${POSTGRES_PASSWORD:-leaddesk};Gss Encryption Mode=Disable
+      Auth__Authority: http://keycloak:8080/realms/leaddesk
+    ports:
+      - "127.0.0.1:5251:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      # The image has no curl, and its /bin/sh (dash) has no /dev/tcp: probe with bash.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '200 OK' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  simulator:
+    build:
+      context: .
+      dockerfile: src/LeadDesk.Simulator/Dockerfile
+    environment:
+      Simulator__ApiBaseUrl: http://api:8080
+      Simulator__Authority: http://keycloak:8080/realms/leaddesk
+      Simulator__Interval: ${SIMULATOR_INTERVAL:-00:00:30}
+      Simulator__HeartbeatFile: /tmp/simulator.heartbeat
+    depends_on:
+      api:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      # Healthy while the send loop keeps ticking: the heartbeat is touched after every send.
+      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(stat -c %Y /tmp/simulator.heartbeat) )) -lt 120"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  web:
+    build: web
+    ports:
+      # The origin the leaddesk-web Keycloak client already allows.
+      - "127.0.0.1:4200:80"
+    depends_on:
+      api:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  db-data:

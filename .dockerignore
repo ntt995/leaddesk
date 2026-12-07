@@ -1,0 +1,18 @@
+# Build context for the .NET images (repository root). Only src/ is needed.
+**/bin
+**/obj
+.git
+.vs
+.vscode
+.idea
+web/
+tests/
+prototypes/
+keycloak/
+blueprint/
+.claude/
+.agents/
+.playwright-mcp/
+*.md
+!README.md
+.env

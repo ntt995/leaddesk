@@ -21,6 +21,8 @@ builder.Services.AddValidation();
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
+// Liveness for Docker Compose: answers once the app is serving, which is after migrations and seeding.
+builder.Services.AddHealthChecks();
 
 // The API is a resource server: it validates Keycloak access tokens (signature from the realm's
 // JWKS via OIDC discovery, issuer, audience, expiry) and never sees a password.
@@ -72,6 +74,7 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapHealthChecks("/health").AllowAnonymous();
 app.MapLeadEndpoints();
 app.MapMeEndpoints();
 

@@ -2,7 +2,8 @@ import { OpenIdConfiguration } from 'angular-auth-oidc-client';
 
 /**
  * Sign-in through the local Keycloak realm: Authorization Code + PKCE, public client.
- * Local development values; Feature 9 (one-command local run) revisits them for Compose.
+ * The same values serve `npm start` and the Compose stack: Keycloak's issuer is pinned to
+ * http://localhost:8080 in both, and the app is served from http://localhost:4200.
  */
 export const authConfig: OpenIdConfiguration = {
   authority: 'http://localhost:8080/realms/leaddesk',

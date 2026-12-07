@@ -18,6 +18,9 @@ public sealed class SimulatorOptions
     /// <summary>Time between two sends. The first lead goes out on start.</summary>
     public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Optional file touched after every tick, for a container health check. Unset writes nothing.</summary>
+    public string? HeartbeatFile { get; set; }
+
     public bool IsValid() =>
         ApiBaseUrl is { IsAbsoluteUri: true }
         && Authority is { IsAbsoluteUri: true }
